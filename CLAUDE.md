@@ -39,7 +39,7 @@ Two tables in the shared retavyn postgres instance:
 - `job_applications` — company, role, url, status, notes, job_description
 - `job_interactions` — application_id (FK), interaction_type, contact_name, notes
 
-`ensure_schema()` creates both tables on startup via `CREATE TABLE IF NOT EXISTS`.
+`ensure_schema()` creates both tables on startup via `CREATE TABLE IF NOT EXISTS`. There is no separate `init.sql` file — the tables are plain (no triggers, no extensions, no special indexes) so the inline schema is sufficient. retavyn has `init.sql` because its `memories` table requires tsvector triggers, a GIN index, and the pgvector extension.
 
 ## Environment Variables
 
