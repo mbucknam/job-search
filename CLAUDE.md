@@ -31,6 +31,7 @@ python main.py          # stdio mode (used by Claude Code via ~/.mcp.json)
 | `job_pipeline` | View all applications, optionally filtered by status |
 | `job_followup_needed` | Show active applications overdue for contact |
 | `draft_cover_letter` | Draft a tailored cover letter using retavyn memories |
+| `draft_resume` | Draft tailored resume content prioritized for a specific role |
 
 ## DB Schema
 

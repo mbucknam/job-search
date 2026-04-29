@@ -199,6 +199,44 @@ def _claude_chat(prompt: str, max_tokens: int = 600, model: str = "claude-haiku-
 
 
 # ---------------------------------------------------------------------------
+# Job resolver
+# ---------------------------------------------------------------------------
+
+def _resolve_job(ref: str) -> tuple[int, str]:
+    """Return (id, 'Role at Company') for a numeric id or company/role name.
+
+    Raises ValueError with a user-facing message if the ref is ambiguous or not found.
+    """
+    ref = ref.strip()
+    if ref.isdigit():
+        job_id = int(ref)
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT id, company, role FROM job_applications WHERE id = %s", (job_id,))
+                row = cur.fetchone()
+        if not row:
+            raise ValueError(f"Job id={job_id} not found.")
+        return row["id"], f"{row['role']} at {row['company']}"
+
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, company, role FROM job_applications "
+                "WHERE company ILIKE %s OR role ILIKE %s "
+                "ORDER BY updated_at DESC",
+                (f"%{ref}%", f"%{ref}%"),
+            )
+            rows = cur.fetchall()
+
+    if not rows:
+        raise ValueError(f"No job found matching '{ref}'.")
+    if len(rows) > 1:
+        matches = ", ".join(f"id={r['id']} ({r['role']} at {r['company']})" for r in rows)
+        raise ValueError(f"'{ref}' matches multiple jobs — be more specific or use the id: {matches}")
+    return rows[0]["id"], f"{rows[0]['role']} at {rows[0]['company']}"
+
+
+# ---------------------------------------------------------------------------
 # MCP tools
 # ---------------------------------------------------------------------------
 
@@ -233,7 +271,7 @@ def track_job(
 
 @mcp.tool()
 def update_job(
-    job_id: int,
+    job_ref: str,
     status: str = "",
     notes: str = "",
     job_description: str = "",
@@ -243,13 +281,18 @@ def update_job(
     Valid statuses: researching, applied, screening, interview, offer, rejected, withdrawn.
 
     Args:
-        job_id: The ID returned by track_job.
+        job_ref: The job ID (e.g. "3") or a company/role name (e.g. "Acme Corp").
         status: New status (leave empty to keep current).
         notes: Updated notes (leave empty to keep current).
         job_description: Updated job description text (leave empty to keep current).
     """
     if not any([status, notes, job_description]):
         return "Nothing to update — provide at least one of: status, notes, job_description."
+
+    try:
+        job_id, _ = _resolve_job(job_ref)
+    except ValueError as e:
+        return str(e)
 
     sets = ["updated_at = now()"]
     params: list = []
@@ -281,7 +324,7 @@ def update_job(
 
 @mcp.tool()
 def log_interaction(
-    job_id: int,
+    job_ref: str,
     interaction_type: str,
     notes: str = "",
     contact_name: str = "",
@@ -289,11 +332,16 @@ def log_interaction(
     """Log an interaction for a job application.
 
     Args:
-        job_id: The job application ID.
+        job_ref: The job ID (e.g. "3") or a company/role name (e.g. "Acme Corp").
         interaction_type: One of: application, phone_screen, interview, follow_up, offer, rejection, contact.
         notes: What happened, what was discussed, next steps.
         contact_name: Name of the person you spoke with.
     """
+    try:
+        job_id, _ = _resolve_job(job_ref)
+    except ValueError as e:
+        return str(e)
+
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT company, role FROM job_applications WHERE id = %s", (job_id,))
@@ -493,6 +541,119 @@ Write a tailored cover letter using the above. Match specific stories to specifi
 After the letter, add a brief "## Stories Used" section listing which memories you drew from (id and 5-word description each).
 """
     return _claude_chat(prompt, max_tokens=1200, model="claude-sonnet-4-6")
+
+
+@mcp.tool()
+def draft_resume(
+    job_id_or_description: str,
+    company: str = "",
+    role: str = "",
+) -> str:
+    """Draft tailored resume content using background stories from retavyn memory.
+
+    Searches retavyn memories for experience relevant to the job requirements,
+    then uses Claude Sonnet to synthesize prioritized content to drop into your existing resume.
+
+    Args:
+        job_id_or_description: Either a numeric job ID or company name to pull the stored job
+            description, OR paste the raw job description text directly.
+        company: Company name (auto-filled if using a job_id).
+        role: Job title (auto-filled if using a job_id).
+    """
+    jd = ""
+    ref = job_id_or_description.strip()
+    if ref.isdigit() or not ref:
+        try:
+            job_id, _ = _resolve_job(ref) if ref else (None, None)
+        except ValueError as e:
+            return str(e)
+        if job_id:
+            with get_conn() as conn:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT company, role, job_description FROM job_applications WHERE id = %s",
+                        (job_id,),
+                    )
+                    row = cur.fetchone()
+            if not row:
+                return f"Job id={job_id} not found."
+            if not row["job_description"]:
+                return (
+                    f"Job id={job_id} ({row['role']} at {row['company']}) has no job description stored. "
+                    f"Run update_job first, or pass the JD text directly."
+                )
+            jd = row["job_description"]
+            company = company or row["company"]
+            role = role or row["role"]
+    else:
+        try:
+            job_id, _ = _resolve_job(ref)
+            with get_conn() as conn:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT company, role, job_description FROM job_applications WHERE id = %s",
+                        (job_id,),
+                    )
+                    row = cur.fetchone()
+            if row and row["job_description"]:
+                jd = row["job_description"]
+                company = company or row["company"]
+                role = role or row["role"]
+            elif row:
+                return (
+                    f"{row['role']} at {row['company']} has no job description stored. "
+                    f"Run update_job first, or pass the JD text directly."
+                )
+        except ValueError:
+            jd = ref
+
+    if not jd:
+        return "Provide either a job ID, company name, or paste the job description text."
+
+    search_queries = [
+        f"{role} {company} infrastructure Kubernetes Terraform GCP cloud platform",
+        "led owned built managed infrastructure platform team project",
+        "cost savings reliability performance improvement automation results",
+        "security incident compliance audit government contracting",
+        "career history experience background employment",
+    ]
+
+    story_sections: list[str] = []
+    seen_ids: set[int] = set()
+    for q in search_queries:
+        results_text = _recall_memories(query=q, limit=6)
+        if results_text == "No memories found.":
+            continue
+        for block in results_text.split("\n\n---\n\n"):
+            m = re.search(r'\(id=(\d+)', block)
+            if m:
+                mid = int(m.group(1))
+                if mid not in seen_ids:
+                    seen_ids.add(mid)
+                    story_sections.append(block.strip())
+
+    if not story_sections:
+        return "No relevant background stories found in retavyn. Check that memories are stored and embeddings are current."
+
+    stories_text = "\n\n---\n\n".join(story_sections)
+    target = f"{role} at {company}" if (role and company) else (role or company or "this role")
+
+    prompt = f"""I'm preparing resume content for the position of {target}.
+
+JOB DESCRIPTION:
+{jd}
+
+BACKGROUND STORIES AND EXPERIENCE FROM MY MEMORY STORE:
+{stories_text}
+
+Produce two things:
+1. A tailored summary (2-3 sentences) that frames my background specifically for this role.
+2. A prioritized list of bullet points drawn from the memories above — the most relevant experience for this role, with real specifics (exact numbers, project names, technologies). Omit anything that doesn't map to this role.
+
+This content will be dropped into an existing resume template, not used as a standalone document.
+After the content, add a brief "## Memories Used" section listing which memories you drew from (id and 5-word description each).
+"""
+    return _claude_chat(prompt, max_tokens=2000, model="claude-sonnet-4-6")
 
 
 if __name__ == "__main__":

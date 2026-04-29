@@ -34,6 +34,243 @@ Track job applications, log every interaction, and draft tailored cover letters 
 | `job_pipeline` | View all applications, optionally filtered by status |
 | `job_followup_needed` | List active applications overdue for contact |
 | `draft_cover_letter` | Draft a tailored cover letter from a job ID or pasted description |
+| `draft_resume` | Draft tailored resume content prioritized for a specific role |
+
+---
+
+## Resume workflow
+
+`draft_resume` doesn't produce a finished document — it produces **content to drop into your existing resume template**.
+
+The output is two things:
+1. **A tailored summary** (2-3 sentences) framing your background for the specific role
+2. **A prioritized list of bullets** drawn from your retavyn memories — the most relevant experience surfaced and reordered for that JD, with real specifics (numbers, project names, technologies)
+
+You paste that content into whatever styled template you already have. The bullets tell you what to emphasize; you decide where each one sits in your layout.
+
+### Setting up your memory store for best results
+
+The quality of the output depends entirely on what's in retavyn. Before using `draft_resume`, store your work history as memories in the `resume` category — one memory per role or skill area. This gives the semantic search a rich, specific pool to draw from rather than a flat document.
+
+A good starting point is your ATS resume (the keyword-dense version optimized for applicant tracking systems — Claude can help you create one if you don't have it). Break it into per-role memories so each piece is independently retrievable:
+
+```
+remember(
+  content="Sightly | Lead DevOps Engineer | March 2023–Present\n- Led SOC 2 Type II...",
+  category="resume",
+  tags=["resume", "sightly", "security"]
+)
+```
+
+The more specific the memories (real numbers, named projects, concrete outcomes), the more specific the output.
+
+---
+
+## Quickstart
+
+A realistic walkthrough of the full job search flow. These are plain Claude conversations — no commands to run, no syntax to remember.
+
+Each step shows:
+- **You say** — what you type to Claude
+- **Claude calls** — the tool Claude executes behind the scenes
+
+---
+
+### Step 1 — Find a role, add it to the tracker
+
+You spot a job posting. Track it while you decide whether to apply.
+
+**You say:**
+> Track this role for me: Senior Platform Engineer at Acme Corp. URL is https://careers.acmecorp.example/jobs/123. Notes: strong Kubernetes focus, series B, seems well-funded.
+
+**Claude calls:**
+```
+track_job(
+  company="Acme Corp",
+  role="Senior Platform Engineer",
+  url="https://careers.acmecorp.example/jobs/123",
+  notes="strong Kubernetes focus, series B, seems well-funded"
+)
+→ Tracked job id=3: Senior Platform Engineer at Acme Corp (status=researching)
+```
+
+---
+
+### Step 2 — Add the job description for cover letter use
+
+Paste the full job description so `draft_cover_letter` can use it later. The URL is just a bookmark — Claude doesn't fetch it.
+
+**You say:**
+> Add the job description to Acme Corp: [paste full JD text here]
+
+**Claude calls:**
+```
+update_job(
+  job_ref="Acme Corp",
+  job_description="We're looking for a senior platform engineer to own our Kubernetes infrastructure..."
+)
+→ Updated job id=3: Senior Platform Engineer at Acme Corp → status=researching
+```
+
+---
+
+### Step 3 — Draft a cover letter before applying
+
+Before you hit submit, generate a tailored letter grounded in your retavyn memory.
+
+**You say:**
+> Draft a cover letter for the Acme Corp role.
+
+**Claude calls:**
+```
+draft_cover_letter(job_id_or_description="3")
+→ [letter + "## Stories Used" section listing which memories were drawn from]
+```
+
+The tool runs four semantic searches against your retavyn memories, selects the most relevant stories, and sends them to Claude Sonnet to write the letter. You'll see a `## Stories Used` section at the end so you know exactly what it pulled.
+
+---
+
+### Step 4 — Mark it applied, log the submission
+
+Once you've sent the application:
+
+**You say:**
+> I applied to the Acme Corp role today. Referral from Jane Smith.
+
+**Claude calls:**
+```
+update_job(job_ref="Acme Corp", status="applied")
+log_interaction(
+  job_ref="Acme Corp",
+  interaction_type="application",
+  notes="Submitted via their careers portal. Referral from Jane Smith."
+)
+```
+
+---
+
+### Step 5 — Log a phone screen
+
+A recruiter calls. Log it while it's fresh.
+
+**You say:**
+> Log a phone screen for Acme Corp with Sarah from their HR team. We talked about the team structure and comp range ($180-220k). They want to move to a technical screen next week.
+
+**Claude calls:**
+```
+log_interaction(
+  job_ref="Acme Corp",
+  interaction_type="phone_screen",
+  contact_name="Sarah (Acme HR)",
+  notes="Team structure, comp range $180-220k. Technical screen next week."
+)
+update_job(job_ref="Acme Corp", status="screening")
+```
+
+---
+
+### Step 6 — Log interviews as they happen
+
+Each interview round gets its own entry.
+
+**You say:**
+> Had a technical interview at Acme Corp today with the platform team lead, Marcus. We did a deep Kubernetes troubleshooting session and a Terraform architecture discussion. Felt good. They mentioned a take-home exercise coming.
+
+**Claude calls:**
+```
+log_interaction(
+  job_ref="Acme Corp",
+  interaction_type="interview",
+  contact_name="Marcus (platform team lead)",
+  notes="K8s troubleshooting, Terraform architecture. Take-home exercise coming."
+)
+update_job(job_ref="Acme Corp", status="interview")
+```
+
+---
+
+### Step 7 — Check what needs a follow-up
+
+Use this as a daily or weekly prompt to stay on top of active applications.
+
+**You say:**
+> What applications need follow-up?
+
+**Claude calls:**
+```
+job_followup_needed(days=7)
+→ Lists any applied/screening/interview roles with no interaction in the last 7 days
+```
+
+Adjust `days` to tighten or loosen the threshold — `days=3` during active interview cycles, `days=14` when things are slower.
+
+---
+
+### Step 8 — Review your full pipeline
+
+**You say:**
+> Show me my full pipeline.
+
+**Claude calls:**
+```
+job_pipeline()
+→ All applications, most recently updated first, with last interaction summary
+```
+
+Filter by stage:
+
+**You say:**
+> Show me everything in the interview stage.
+
+**Claude calls:**
+```
+job_pipeline(status="interview")
+```
+
+---
+
+### Step 9 — Close it out (offer or rejection)
+
+**If you get an offer:**
+
+**You say:**
+> Got an offer from Acme Corp! $195k base plus equity. Deadline is May 10th.
+
+**Claude calls:**
+```
+log_interaction(
+  job_ref="Acme Corp",
+  interaction_type="offer",
+  notes="$195k base + equity. Deadline to respond: 2026-05-10."
+)
+update_job(job_ref="Acme Corp", status="offer")
+```
+
+**If it doesn't work out:**
+
+**You say:**
+> Acme Corp came back as a rejection. They said they went with someone with more GCP-specific experience.
+
+**Claude calls:**
+```
+log_interaction(
+  job_ref="Acme Corp",
+  interaction_type="rejection",
+  notes="Went with a candidate with more GCP-specific experience."
+)
+update_job(job_ref="Acme Corp", status="rejected")
+```
+
+---
+
+### Full status lifecycle
+
+```
+researching → applied → screening → interview → offer
+                                              ↘ rejected
+                                              ↘ withdrawn
+```
 
 ---
 
