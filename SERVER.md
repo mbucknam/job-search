@@ -57,10 +57,10 @@ EOF
 
 ```bash
 cd /opt/job-search
-sudo -u retavyn bash setup.sh
+sudo bash setup.sh
 ```
 
-Because `JOB_SEARCH_TRANSPORT` is set in `.env`, setup.sh installs and starts the `job-search` systemd service automatically.
+Run as your sudo-capable login user (not as retavyn). setup.sh uses `$SUDO_USER` to set the service's `User=` field, so the process still runs as retavyn. Because `JOB_SEARCH_TRANSPORT` is set in `.env`, setup.sh installs and starts the `job-search` systemd service automatically.
 
 Verify it's running:
 
