@@ -76,8 +76,10 @@ job-search reuses the existing retavyn tunnel — just add a new ingress rule an
 
 ### 5. Add DNS record
 
+Run as retavyn — `cloudflared` uses the tunnel credentials in `/home/retavyn/.cloudflared/`.
+
 ```bash
-cloudflared tunnel route dns retavyn mcp-jobs.retavyn.com
+sudo -u retavyn cloudflared tunnel route dns retavyn mcp-jobs.retavyn.com
 ```
 
 ### 6. Add ingress rule to tunnel config
