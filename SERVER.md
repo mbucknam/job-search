@@ -74,19 +74,40 @@ sudo systemctl status job-search
 
 job-search reuses the existing retavyn tunnel — just add a new ingress rule and DNS record.
 
-### 5. Add DNS record
+All cloudflared commands run as retavyn because the tunnel credentials live in `/home/retavyn/.cloudflared/`.
 
-Run as retavyn — `cloudflared` uses the tunnel credentials in `/home/retavyn/.cloudflared/`.
+### 5. Authenticate cloudflared (if cert.pem is missing)
+
+`tunnel route dns` needs a Cloudflare API cert. Check if it exists:
+
+```bash
+sudo -u retavyn ls /home/retavyn/.cloudflared/
+```
+
+If `cert.pem` is not listed, log in to generate it (opens a browser URL — visit it and authorize):
+
+```bash
+sudo -u retavyn cloudflared tunnel login
+```
+
+### 6. Add DNS record
 
 ```bash
 sudo -u retavyn cloudflared tunnel route dns retavyn mcp-jobs.retavyn.com
 ```
 
-### 6. Add ingress rule to tunnel config
+### 7. Write the tunnel config
 
-Edit `/home/retavyn/.cloudflared/config.yml` and add the job-search route before the catch-all:
+Get your tunnel ID:
 
-```yaml
+```bash
+sudo -u retavyn cloudflared tunnel list
+```
+
+Create `/home/retavyn/.cloudflared/config.yml` with both ingress rules (substitute your tunnel ID):
+
+```bash
+sudo -u retavyn tee /home/retavyn/.cloudflared/config.yml > /dev/null <<'EOF'
 tunnel: retavyn
 credentials-file: /home/retavyn/.cloudflared/<TUNNEL_ID>.json
 
@@ -96,9 +117,10 @@ ingress:
   - hostname: mcp-jobs.retavyn.com
     service: http://localhost:8766
   - service: http_status:404
+EOF
 ```
 
-### 7. Restart cloudflared
+### 8. Restart cloudflared
 
 ```bash
 sudo systemctl restart cloudflared
