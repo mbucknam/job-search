@@ -106,7 +106,7 @@ Safe to run twice — it's idempotent and will report "already configured" on a 
 
 ### 7. Add ingress rule to tunnel config
 
-Edit `/etc/cloudflared/config.yml` and add the job-search rule before the catch-all:
+`/etc/cloudflared/config.yml` already exists with retavyn's ingress rule — you're just adding one line for job-search. Edit it:
 
 ```bash
 sudo nano /etc/cloudflared/config.yml
