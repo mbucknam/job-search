@@ -330,8 +330,13 @@ def embed_text(text: str, input_type: str = "search_document") -> list[float] | 
             data=payload,
             headers={"Authorization": f"Bearer {OPENAI_API_KEY}", "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.load(resp)["data"][0]["embedding"]
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.load(resp)["data"][0]["embedding"]
+        except urllib.error.HTTPError as e:
+            import logging
+            logging.warning("OpenAI embed error %s: %s", e.code, e.read().decode(errors="replace")[:200])
+            return None
 
     if EMBEDDING_PROVIDER == "cohere" and COHERE_API_KEY:
         payload = json.dumps({
@@ -345,8 +350,13 @@ def embed_text(text: str, input_type: str = "search_document") -> list[float] | 
             data=payload,
             headers={"Authorization": f"Bearer {COHERE_API_KEY}", "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.load(resp)["embeddings"]["float"][0]
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return json.load(resp)["embeddings"]["float"][0]
+        except urllib.error.HTTPError as e:
+            import logging
+            logging.warning("Cohere embed error %s: %s", e.code, e.read().decode(errors="replace")[:200])
+            return None
 
     return None
 
@@ -423,8 +433,12 @@ def _claude_chat(prompt: str, max_tokens: int = 600, model: str = "claude-haiku-
             "content-type": "application/json",
         },
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)["content"][0]["text"]
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)["content"][0]["text"]
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")
+        raise RuntimeError(f"Anthropic API error {e.code}: {body[:200]}") from e
 
 
 # ---------------------------------------------------------------------------
