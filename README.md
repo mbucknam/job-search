@@ -4,13 +4,13 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12+-4f8ef7?style=flat-square" alt="Python 3.12+" />
   <img src="https://img.shields.io/badge/PostgreSQL-18-316192?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 18" />
-  <img src="https://img.shields.io/badge/transport-stdio-22c55e?style=flat-square" alt="stdio" />
+  <img src="https://img.shields.io/badge/transport-stdio%20%7C%20HTTP-22c55e?style=flat-square" alt="stdio | HTTP" />
   <img src="https://img.shields.io/badge/license-MIT-888890?style=flat-square" alt="MIT License" />
 </p>
 
 ---
 
-Track job applications, log every interaction, and draft tailored cover letters — all through Claude. Runs as a local MCP server alongside Claude Code.
+Track job applications, log every interaction, and draft tailored cover letters — all through Claude. Runs as a local stdio MCP server alongside Claude Code, or as a remote HTTP server accessible from claude.ai.
 
 ---
 
@@ -20,6 +20,7 @@ Track job applications, log every interaction, and draft tailored cover letters 
 - **Interaction log** — record every phone screen, interview, and follow-up with notes and contact names
 - **Follow-up alerts** — surface active applications that haven't had contact in N days
 - **Cover letter drafting** — pulls relevant background stories from [retavyn](../retavyn) memory and uses Claude Sonnet to write a tailored letter matched to the job description
+- **Resume content drafting** — semantic search over your retavyn memory produces a tailored summary and prioritized bullet points for any role
 - **Shared database** — lives alongside retavyn in the same PostgreSQL instance; no separate DB setup needed if retavyn is already running
 
 ---
@@ -29,11 +30,11 @@ Track job applications, log every interaction, and draft tailored cover letters 
 | Tool | Description |
 |---|---|
 | `track_job` | Add a new application — company, role, URL, notes, job description |
-| `update_job` | Update status, notes, or job description by ID |
+| `update_job` | Update status, notes, or job description by ID or company name |
 | `log_interaction` | Record a phone screen, interview, follow-up, offer, or rejection |
 | `job_pipeline` | View all applications, optionally filtered by status |
 | `job_followup_needed` | List active applications overdue for contact |
-| `draft_cover_letter` | Draft a tailored cover letter from a job ID or pasted description |
+| `draft_cover_letter` | Draft a tailored cover letter from a job ID, company name, or pasted JD |
 | `draft_resume` | Draft tailored resume content prioritized for a specific role |
 
 ---
@@ -123,7 +124,7 @@ Before you hit submit, generate a tailored letter grounded in your retavyn memor
 
 **Claude calls:**
 ```
-draft_cover_letter(job_id_or_description="3")
+draft_cover_letter(job_id_or_description="Acme Corp")
 → [letter + "## Stories Used" section listing which memories were drawn from]
 ```
 
@@ -278,19 +279,65 @@ researching → applied → screening → interview → offer
 
 Each job application lives in `job_applications`. Interactions (calls, interviews, emails) are logged in `job_interactions` as a timeline attached to each application.
 
-`draft_cover_letter` runs four semantic searches against the retavyn `memories` table to find relevant background stories, then feeds those stories plus the job description to Claude Sonnet to write the letter. If retavyn hasn't been set up yet, the other five tools still work fine — only cover letter drafting degrades gracefully.
+`draft_cover_letter` runs four semantic searches against the retavyn `memories` table to find relevant background stories, then feeds those stories plus the job description to Claude Sonnet to write the letter. If retavyn hasn't been set up yet, the other tools still work fine — only cover letter and resume drafting degrade gracefully.
+
+---
+
+## Design decisions
+
+This project is intentionally structured to illustrate MCP server patterns rather than to find the most efficient solution to every problem. Several choices were made for educational clarity, and a few of them carry a cost worth understanding.
+
+---
+
+### Separate project, not a retavyn extension
+
+The simplest path would have been to add these tools directly to retavyn — they share the same PostgreSQL instance, the same OAuth infrastructure, and now the same database users. Instead, job-search lives as a standalone repo with its own venv, its own deploy, and its own documentation.
+
+The reason is illustrative value: a second complete MCP server that can stand independently is more useful as a reference than a set of extra functions tucked into an existing one. If you're building your own MCP server, you learn more from two working examples than from one.
+
+---
+
+### Duplicated OAuth code
+
+The OAuth 2.0 + PKCE implementation in `main.py` is copied verbatim from retavyn rather than extracted into a shared library. In a production system you'd factor this into a package and import it in both places. Here it's left as-is to keep each project self-contained and independently readable — you can understand the full auth flow by reading one file.
+
+---
+
+### Direct database access instead of MCP cross-talk
+
+`draft_cover_letter` and `draft_resume` need retavyn's memories. The MCP-native approach would be for job-search to call retavyn's `recall` tool over the network as a client. Instead, both servers connect to the same PostgreSQL instance and job-search runs SQL queries against the `memories` table directly.
+
+This is simpler and faster for a co-located deployment, but it creates an implicit schema dependency — job-search has to know retavyn's table structure. If retavyn changes its schema, job-search breaks silently. For a personal single-user tool running on shared infrastructure this is an acceptable tradeoff. For a multi-tenant production system it would not be.
+
+---
+
+### Shared users table
+
+Rather than managing its own user credentials, job-search reads from retavyn's `users` table. The same `rtv_` token authenticates to both servers. This is convenient — one credential, two servers — but it means job-search can't be deployed independently without retavyn having set up the `users` table first. The `_lookup_user_by_token` function catches the `UndefinedTable` error and falls back to the legacy `OAUTH_PASSWORD` mode, so it degrades gracefully rather than crashing.
+
+---
+
+### Conversational interface, no web UI
+
+A Kanban board or pipeline view would look polished. But the entire interaction model is conversational — you tell Claude what happened, Claude calls the tools. A frontend would duplicate that interface for a dataset that might have 20 jobs at most. `job_pipeline()` gets you the same information in one call. This tradeoff would look different if the pipeline were larger or needed to be shared with someone who isn't using Claude.
+
+---
+
+### Inline schema, no init.sql
+
+retavyn has an `init.sql` because its schema requires PostgreSQL extensions (pgvector), triggers, and GIN indexes that can't be created idempotently inline. job-search tables are plain — no extensions, no triggers, no special indexes — so `ensure_schema()` handles creation at startup with `CREATE TABLE IF NOT EXISTS`. Less infrastructure, less to explain.
 
 ---
 
 ## Integration with retavyn
 
-job-search is a companion to **[retavyn](https://github.com/mbucknam/retavyn)**, a persistent memory MCP server for Claude. The two projects share a PostgreSQL database but run as separate MCP servers.
+job-search is a companion to **[retavyn](https://github.com/mbucknam/retavyn)**, a persistent memory MCP server for Claude. The two projects share a PostgreSQL database but run as separate MCP servers — Claude calls both independently and routes based on what you're asking.
 
 ### What retavyn provides
 
-retavyn stores long-term memories across Claude sessions — career history, project stories, technical decisions, anything worth remembering. job-search reads from that memory store to power `draft_cover_letter`.
+retavyn stores long-term memories across Claude sessions — career history, project stories, technical decisions, anything worth remembering. job-search reads from that memory store to power `draft_cover_letter` and `draft_resume`.
 
-When you call `draft_cover_letter`, it runs semantic searches against retavyn's `memories` table to find the most relevant background stories for the role — past projects, measurable wins, specific technical experience. Those stories are fed to Claude Sonnet alongside the job description, which uses them to write a letter grounded in real specifics rather than generic claims.
+When you call either drafting tool, it runs semantic searches against retavyn's `memories` table to find the most relevant background stories for the role — past projects, measurable wins, specific technical experience. Those stories are fed to Claude Sonnet alongside the job description to produce output grounded in real specifics rather than generic claims.
 
 ### The dependency is one-way
 
@@ -299,20 +346,11 @@ job-search  ──reads──►  memories table  (owned by retavyn)
 retavyn     ──knows nothing about──►  job-search
 ```
 
-retavyn doesn't need to be running for job-search to start. Five of the six tools (`track_job`, `update_job`, `log_interaction`, `job_pipeline`, `job_followup_needed`) work with no retavyn involvement at all. Only `draft_cover_letter` requires the `memories` table — and if it's missing, that tool returns a clear error rather than crashing.
-
-### What you need in retavyn for cover letters to work
-
-The quality of the cover letter depends entirely on what's in your retavyn memory. Before using `draft_cover_letter`, make sure you've stored memories covering:
-
-- Specific projects you've led or contributed to, with outcomes
-- Measurable wins (cost savings, reliability improvements, migration success)
-- Technical domains you want to highlight (Kubernetes, Terraform, cloud platforms, etc.)
-- Any unusual or memorable stories from your work history
-
-The more specific and story-like the memories, the better the letters. Generic summaries produce generic letters.
+retavyn doesn't need to be running for job-search to start. Five of the seven tools work with no retavyn involvement at all. Only `draft_cover_letter` and `draft_resume` require the `memories` table — and if it's missing, those tools return a clear error rather than crashing.
 
 ### Running both servers together
+
+**Local (Claude Code, stdio):**
 
 Add both to `~/.mcp.json`:
 
@@ -320,8 +358,9 @@ Add both to `~/.mcp.json`:
 {
   "mcpServers": {
     "retavyn": {
-      "type": "http",
-      "url": "https://mcp.retavyn.com/mcp"
+      "type": "stdio",
+      "command": "/path/to/retavyn/venv/bin/python",
+      "args": ["/path/to/retavyn/main.py"]
     },
     "job-search": {
       "type": "stdio",
@@ -332,46 +371,52 @@ Add both to `~/.mcp.json`:
 }
 ```
 
-They connect to the same PostgreSQL instance but operate independently. retavyn can be local stdio or a remote HTTP server — job-search queries the DB directly either way.
+**Remote (claude.ai, HTTP):**
+
+Both servers can be deployed on the same VM and exposed via separate Cloudflare tunnel routes. Add both to claude.ai's MCP settings:
+
+```
+retavyn:    https://mcp.retavyn.com/mcp
+job-search: https://mcp-jobs.retavyn.com/mcp
+```
+
+Both use the same `rtv_` token for authentication — authenticating to one is authenticating to both.
 
 ---
 
 ## Setup
 
+### Local (stdio)
+
 ```bash
 git clone <this repo>
 cd job-search
 
-# Copy and fill in credentials
+# Symlink retavyn's .env if using a shared DB (recommended)
+ln -sf ../retavyn/.env .env
+# Or copy and fill in your own:
 cp .env.example .env
 
-# Create venv and install deps
 ./setup.sh
 ```
 
-Add to `~/.mcp.json` (see the [retavyn integration](#integration-with-retavyn) section for the combined config):
+Add to `~/.mcp.json` and restart Claude Code. The tools appear automatically.
 
-```json
-"job-search": {
-  "type": "stdio",
-  "command": "/path/to/job-search/venv/bin/python",
-  "args": ["/path/to/job-search/main.py"]
-}
-```
+### Remote (HTTP, for claude.ai)
 
-Restart Claude Code. The six tools will appear automatically.
-
----
-
-## Sharing a database with retavyn
-
-If retavyn is already running, point `.env` at the same PostgreSQL instance and skip the DB setup — `job_applications` and `job_interactions` are created automatically on first startup via `CREATE TABLE IF NOT EXISTS`.
-
-The easiest approach if retavyn is a sibling directory:
+On the GCE VM:
 
 ```bash
-ln -sf ../retavyn/.env .env
+# Add to .env:
+JOB_SEARCH_TRANSPORT=streamable-http
+JOB_SEARCH_PORT=8766
+JOB_SEARCH_ISSUER=https://mcp-jobs.retavyn.com
+DEFAULT_USER_ID=<your-user-id>
+
+./setup.sh   # installs systemd service and starts the server
 ```
+
+Then add a Cloudflare tunnel route (`mcp-jobs.retavyn.com → http://localhost:8766`) and register `https://mcp-jobs.retavyn.com/mcp` in claude.ai's MCP settings.
 
 ---
 
@@ -387,7 +432,13 @@ ln -sf ../retavyn/.env .env
 | `EMBEDDING_PROVIDER` | — | `openai` or `cohere` — enables semantic recall in cover letters |
 | `OPENAI_API_KEY` | — | Required if `EMBEDDING_PROVIDER=openai` |
 | `COHERE_API_KEY` | — | Required if `EMBEDDING_PROVIDER=cohere` |
-| `ANTHROPIC_API_KEY` | — | Required for `draft_cover_letter` |
+| `ANTHROPIC_API_KEY` | — | Required for `draft_cover_letter` and `draft_resume` |
+| `JOB_SEARCH_TRANSPORT` | `stdio` | `streamable-http` to enable HTTP server mode |
+| `JOB_SEARCH_PORT` | `8766` | Port for HTTP mode |
+| `JOB_SEARCH_ISSUER` | `https://mcp-jobs.retavyn.com` | OAuth issuer URL |
+| `OAUTH_SECRET` | — | JWT signing secret (required for HTTP mode; shared with retavyn) |
+| `OAUTH_PASSWORD` | — | Legacy fallback password (ignored if retavyn users table has rows) |
+| `DEFAULT_USER_ID` | — | User ID for stdio/CLI mode (maps to a retavyn user) |
 
 ---
 
