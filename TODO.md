@@ -33,6 +33,17 @@ Runs as both a local stdio MCP server (Claude Code) and a remote HTTP server (cl
 - [ ] Version history for drafts — track which draft was sent, diff against revised versions
 - [ ] docx export — generate formatted Word document from markdown draft
 
+#### Job Ingestion
+- [x] Job Bot — `job_bot/` module: daily scraper for Greenhouse + Lever + RemoteOK + WeWorkRemotely, scores via Claude Haiku, delivers digest to Slack; runs as GitLab CI scheduled pipeline
+  - Greenhouse: `boards-api.greenhouse.io/v1/boards/{slug}/jobs` — 17 verified companies in config
+  - Lever: `api.lever.co/v0/postings/{slug}` — needs slug verification (Ashby requires auth, excluded)
+  - RSS: RemoteOK + WeWorkRemotely DevOps/SRE feed
+  - Dedup via `.seen_urls.json` cached across CI runs
+- [ ] ATS auto-fetch in `track_job` — given a job posting URL, auto-pull the JD so you don't have to paste it manually
+  - Greenhouse: `boards-api.greenhouse.io/v1/boards/{company}/jobs/{job_id}` — parse slug + id from URL
+  - Lever: `api.lever.co/v0/postings/{company}/{job_id}`
+  - Ashby: requires auth (API returns 401) — skip or find workaround
+
 #### Pipeline & Workflow
 - [ ] `job_pipeline` stage view — Kanban-style grouping by status instead of flat list
 - [ ] Interview prep tool — given a job, pull relevant stories from memory corpus and format as STAR answers

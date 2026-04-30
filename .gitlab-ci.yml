@@ -1,0 +1,17 @@
+stages:
+  - run
+
+job-bot:
+  stage: run
+  image: python:3.11-slim
+  cache:
+    key: job-bot-seen-urls
+    paths:
+      - .seen_urls.json
+  script:
+    - python -m job_bot.run
+  rules:
+    # Run on scheduled pipelines (set up in GitLab → CI/CD → Schedules)
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    # Also allow manual runs from the GitLab UI
+    - if: '$CI_PIPELINE_SOURCE == "web"'

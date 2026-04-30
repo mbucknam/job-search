@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 *.pyo
 personal/
+.seen_urls.json

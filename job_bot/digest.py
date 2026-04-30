@@ -1,0 +1,122 @@
+"""Format and deliver the daily job digest via Slack, ntfy.sh, or stdout."""
+
+import json
+import os
+import urllib.request
+
+SLACK_WEBHOOK_URL = os.environ.get("SLACK_WEBHOOK_URL", "")
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
+
+
+def _slack_blocks(job: dict) -> list:
+    score = job.get("score", 0)
+    bar = "█" * score + "░" * (10 - score)
+    skills = ", ".join(job.get("skills", [])) or "—"
+    red_flags = job.get("red_flags", "None") or "None"
+    return [
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": (
+                    f"*<{job['url']}|{job['title']} @ {job['company']}>*\n"
+                    f"`{bar}` {score}/10 · {job['source']}\n"
+                    f"{job.get('summary', '')}"
+                ),
+            },
+        },
+        {
+            "type": "context",
+            "elements": [
+                {"type": "mrkdwn", "text": f"Skills: {skills}"},
+                {"type": "mrkdwn", "text": f"Flags: {red_flags}"},
+            ],
+        },
+        {"type": "divider"},
+    ]
+
+
+def send_slack(jobs: list[dict]) -> bool:
+    if not SLACK_WEBHOOK_URL or not jobs:
+        return False
+
+    blocks: list = [
+        {
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": f":briefcase: Job Digest — {len(jobs)} new match{'es' if len(jobs) != 1 else ''}",
+            },
+        }
+    ]
+    for job in jobs:
+        blocks.extend(_slack_blocks(job))
+
+    payload = json.dumps({"blocks": blocks}).encode()
+    req = urllib.request.Request(
+        SLACK_WEBHOOK_URL,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def send_ntfy(jobs: list[dict]) -> bool:
+    if not NTFY_TOPIC or not jobs:
+        return False
+
+    lines = []
+    for job in jobs:
+        score = job.get("score", 0)
+        lines.append(f"[{score}/10] {job['title']} @ {job['company']}")
+        lines.append(job["url"])
+        summary = job.get("summary", "")
+        if summary:
+            lines.append(summary)
+        lines.append("")
+
+    body = "\n".join(lines).strip().encode()
+    title = f"Job Digest — {len(jobs)} match{'es' if len(jobs) != 1 else ''}"
+    req = urllib.request.Request(
+        f"https://ntfy.sh/{NTFY_TOPIC}",
+        data=body,
+        headers={
+            "Title": title,
+            "Priority": "default",
+            "Tags": "briefcase",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+def print_digest(jobs: list[dict]) -> None:
+    if not jobs:
+        print("No new matches today.")
+        return
+    print(f"\n{'='*60}")
+    print(f"Job Digest — {len(jobs)} match{'es' if len(jobs) != 1 else ''}")
+    print(f"{'='*60}\n")
+    for job in jobs:
+        score = job.get("score", 0)
+        bar = "█" * score + "░" * (10 - score)
+        print(f"[{bar}] {score}/10  {job['title']} @ {job['company']}")
+        print(f"  {job['url']}")
+        print(f"  {job.get('summary', '')}")
+        skills = ", ".join(job.get("skills", []))
+        if skills:
+            print(f"  Skills: {skills}")
+        red_flags = job.get("red_flags", "")
+        if red_flags and red_flags.lower() not in ("none", ""):
+            print(f"  Flags:  {red_flags}")
+        print(f"  Source: {job['source']}")
+        print()
