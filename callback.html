@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>job-search — Authorized</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; max-width: 420px; margin: 100px auto; padding: 0 20px; color: #111; text-align: center; }}
+    h2 {{ margin-bottom: 8px; }}
+    p {{ color: #555; }}
+  </style>
+</head>
+<body>
+  <h2>You're authenticated</h2>
+  <p>You can close this window.</p>
+  <script>
+    fetch("{callback_url}", {{mode: "no-cors"}}).catch(()=>{{}});
+  </script>
+</body>
+</html>

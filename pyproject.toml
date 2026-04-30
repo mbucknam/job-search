@@ -5,4 +5,8 @@ requires-python = ">=3.12"
 dependencies = [
     "mcp",
     "psycopg2-binary",
+    "pyjwt",
+    "python-multipart",
+    "starlette",
+    "uvicorn",
 ]

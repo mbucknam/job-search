@@ -1,8 +1,13 @@
+import base64
 import contextlib
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import sys
+import time
 import urllib.request
 
 # Load .env if present
@@ -15,10 +20,16 @@ if os.path.exists(_env_path):
                 _k, _v = _line.split("=", 1)
                 os.environ.setdefault(_k.strip(), _v.strip())
 
+import jwt
 import psycopg2
 import psycopg2.extras
 import psycopg2.pool
 from mcp.server.fastmcp import FastMCP
+from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.routing import Mount, Route
 
 DB_CONFIG = {
     "host": os.environ.get("MEMORY_DB_HOST", "localhost"),
@@ -29,13 +40,24 @@ DB_CONFIG = {
 }
 
 EMBEDDING_PROVIDER = os.environ.get("EMBEDDING_PROVIDER", "").lower()
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
-COHERE_API_KEY = os.environ.get("COHERE_API_KEY", "")
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-EMBEDDING_DIM = 1024
-_EMBED_MAX_CHARS = 20_000
+OPENAI_API_KEY     = os.environ.get("OPENAI_API_KEY", "")
+COHERE_API_KEY     = os.environ.get("COHERE_API_KEY", "")
+ANTHROPIC_API_KEY  = os.environ.get("ANTHROPIC_API_KEY", "")
+EMBEDDING_DIM      = 1024
+_EMBED_MAX_CHARS   = 20_000
 
-mcp = FastMCP("job-search")
+OAUTH_SECRET    = os.environ.get("OAUTH_SECRET", "")
+OAUTH_PASSWORD  = os.environ.get("OAUTH_PASSWORD", "")
+OAUTH_ISSUER    = os.environ.get("JOB_SEARCH_ISSUER", "https://mcp-jobs.retavyn.com")
+DEFAULT_USER_ID = os.environ.get("DEFAULT_USER_ID", "")
+
+_TEMPLATE_DIR = os.path.dirname(os.path.abspath(__file__))
+_AUTHORIZE_HTML = open(os.path.join(_TEMPLATE_DIR, "authorize.html")).read()
+_CALLBACK_HTML  = open(os.path.join(_TEMPLATE_DIR, "callback.html")).read()
+
+_auth_codes: dict = {}
+
+mcp = FastMCP("job-search", streamable_http_path="/mcp")
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
 
@@ -86,7 +108,205 @@ def ensure_schema():
                     notes            text
                 )
             """)
+            cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS user_id text")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)")
         conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# OAuth 2.0 + PKCE endpoints (mirrors retavyn — shared users table)
+# ---------------------------------------------------------------------------
+
+def _cleanup_codes() -> None:
+    now = time.time()
+    for k in [k for k, v in _auth_codes.items() if v["expires"] < now]:
+        del _auth_codes[k]
+
+
+def _lookup_user_by_token(token: str) -> dict | None:
+    """Look up a user by their rtv_ token. Returns {id, display_name} or None."""
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute("SELECT id, display_name FROM users WHERE token_hash = %s", (token_hash,))
+                return cur.fetchone()
+    except psycopg2.errors.UndefinedTable:
+        return None
+
+
+def _get_user_id(ctx=None) -> str | None:
+    """Extract user_id from MCP context (HTTP mode) or DEFAULT_USER_ID (stdio/CLI)."""
+    if ctx is not None:
+        try:
+            return getattr(ctx.request_context.request.state, "user_id", None)
+        except (AttributeError, ValueError):
+            pass
+    return DEFAULT_USER_ID or None
+
+
+async def oauth_metadata(request: Request) -> JSONResponse:
+    return JSONResponse({
+        "issuer": OAUTH_ISSUER,
+        "authorization_endpoint": f"{OAUTH_ISSUER}/authorize",
+        "token_endpoint": f"{OAUTH_ISSUER}/token",
+        "registration_endpoint": f"{OAUTH_ISSUER}/register",
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["none"],
+    })
+
+
+async def protected_resource_metadata(request: Request) -> JSONResponse:
+    return JSONResponse({
+        "resource": OAUTH_ISSUER,
+        "authorization_servers": [OAUTH_ISSUER],
+        "bearer_methods_supported": ["header"],
+    })
+
+
+async def register_client(request: Request) -> JSONResponse:
+    """Dynamic client registration (RFC 7591) — accept any client, echo back a client_id."""
+    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    client_id = body.get("client_id") or secrets.token_urlsafe(16)
+    redirect_uris = body.get("redirect_uris", [])
+    return JSONResponse({
+        "client_id": client_id,
+        "client_id_issued_at": int(time.time()),
+        "redirect_uris": redirect_uris,
+        "grant_types": ["authorization_code"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    }, status_code=201)
+
+
+async def authorize(request: Request) -> Response:
+    params = dict(request.query_params)
+    fields = {
+        "state": params.get("state", ""),
+        "client_id": params.get("client_id", ""),
+        "redirect_uri": params.get("redirect_uri", ""),
+        "code_challenge": params.get("code_challenge", ""),
+        "code_challenge_method": params.get("code_challenge_method", "S256"),
+        "error": "",
+    }
+
+    if request.method == "POST":
+        form = await request.form()
+        fields = {
+            "state": form.get("state", ""),
+            "client_id": form.get("client_id", ""),
+            "redirect_uri": form.get("redirect_uri", ""),
+            "code_challenge": form.get("code_challenge", ""),
+            "code_challenge_method": form.get("code_challenge_method", "S256"),
+            "error": "",
+        }
+        password = form.get("password", "")
+
+        user = _lookup_user_by_token(password) if password else None
+        if user is None:
+            if not OAUTH_PASSWORD or not hmac.compare_digest(password, OAUTH_PASSWORD):
+                fields["error"] = '<div class="error">Invalid token.</div>'
+                return HTMLResponse(_AUTHORIZE_HTML.format(**fields, mascot=""), status_code=401)
+            user_id = "default"
+        else:
+            user_id = user["id"]
+
+        _cleanup_codes()
+        code = secrets.token_urlsafe(32)
+        _auth_codes[code] = {
+            "challenge": fields["code_challenge"],
+            "method": fields["code_challenge_method"],
+            "redirect_uri": fields["redirect_uri"],
+            "client_id": fields["client_id"],
+            "user_id": user_id,
+            "expires": time.time() + 300,
+        }
+
+        iss_encoded = OAUTH_ISSUER.replace(":", "%3A").replace("/", "%2F")
+        location = f"{fields['redirect_uri']}?code={code}&iss={iss_encoded}"
+        if fields["state"]:
+            location += f"&state={fields['state']}"
+
+        is_localhost = fields["redirect_uri"].startswith("http://localhost") or fields["redirect_uri"].startswith("http://127.0.0.1")
+        if is_localhost:
+            return HTMLResponse(_CALLBACK_HTML.format(callback_url=location))
+
+        return RedirectResponse(location, status_code=302)
+
+    return HTMLResponse(_AUTHORIZE_HTML.format(**fields, mascot=""))
+
+
+async def token_endpoint(request: Request) -> Response:
+    form = await request.form()
+
+    if form.get("grant_type") != "authorization_code":
+        return JSONResponse({"error": "unsupported_grant_type"}, status_code=400)
+
+    code = form.get("code", "")
+    code_verifier = form.get("code_verifier", "")
+    redirect_uri = form.get("redirect_uri", "")
+
+    stored = _auth_codes.pop(code, None)
+    if not stored or stored["expires"] < time.time():
+        return JSONResponse({"error": "invalid_grant"}, status_code=400)
+
+    if stored["redirect_uri"] != redirect_uri:
+        return JSONResponse({"error": "invalid_grant"}, status_code=400)
+
+    digest = hashlib.sha256(code_verifier.encode()).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    if not hmac.compare_digest(challenge, stored["challenge"]):
+        return JSONResponse(
+            {"error": "invalid_grant", "error_description": "PKCE verification failed"},
+            status_code=400,
+        )
+
+    if not OAUTH_SECRET:
+        return JSONResponse({"error": "server_error"}, status_code=500)
+
+    resource = form.get("resource", OAUTH_ISSUER)
+    now = int(time.time())
+    access_token = jwt.encode(
+        {"iss": OAUTH_ISSUER, "sub": stored.get("user_id", stored["client_id"]), "aud": resource, "iat": now, "exp": now + 30 * 86400},
+        OAUTH_SECRET,
+        algorithm="HS256",
+    )
+
+    return JSONResponse({
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_in": 30 * 86400,
+        "scope": "",
+    })
+
+
+class OAuthMiddleware(BaseHTTPMiddleware):
+    _PUBLIC = {"/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource", "/authorize", "/token", "/register"}
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        if request.url.path in self._PUBLIC:
+            return await call_next(request)
+
+        if not OAUTH_SECRET:
+            return await call_next(request)
+
+        auth = request.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
+            return Response(
+                "Unauthorized",
+                status_code=401,
+                headers={"WWW-Authenticate": f'Bearer realm="{OAUTH_ISSUER}", resource_metadata="{OAUTH_ISSUER}/.well-known/oauth-protected-resource"'},
+            )
+
+        try:
+            payload = jwt.decode(auth[7:], OAUTH_SECRET, algorithms=["HS256"], options={"verify_aud": False})
+        except jwt.InvalidTokenError:
+            return Response("Unauthorized", status_code=401)
+
+        request.state.user_id = payload.get("sub")
+        return await call_next(request)
 
 
 # ---------------------------------------------------------------------------
@@ -134,41 +354,56 @@ def _format_memory(row: dict) -> str:
     return f"## [{row['category']}] (id={row['id']}, {ts}{updated})\n{row['content']}"
 
 
-def _recall_memories(query: str, limit: int = 5) -> str:
-    """Search retavyn's memories table. Used by draft_cover_letter."""
+def _recall_memories(query: str, limit: int = 5, user_id: str | None = None) -> str:
+    """Search retavyn's memories table. Used by draft_cover_letter and draft_resume."""
     query_vec = embed_text(query, input_type="search_query") if query else None
+    uid_clause = " AND user_id = %s" if user_id else ""
 
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 if query and query_vec is not None:
+                    params: list = [query_vec, query]
+                    if user_id:
+                        params.append(user_id)
+                    params.append(limit)
                     cur.execute(
-                        """
+                        f"""
                         SELECT id, created_at, updated_at, category, content,
                           COALESCE(1 - (embedding <=> %s::vector), 0) * 0.6
                           + ts_rank(search_vector, websearch_to_tsquery('english', %s)) * 0.4 AS score
                         FROM memories
+                        WHERE 1=1{uid_clause}
                         ORDER BY score DESC
                         LIMIT %s
                         """,
-                        [query_vec, query, limit],
+                        params,
                     )
                 elif query:
+                    params = [query]
+                    if user_id:
+                        params.append(user_id)
+                    params.append(limit)
                     cur.execute(
-                        """
+                        f"""
                         SELECT id, created_at, updated_at, category, content,
                           ts_rank(search_vector, websearch_to_tsquery('english', %s)) AS score
                         FROM memories
+                        WHERE 1=1{uid_clause}
                         ORDER BY score DESC, created_at DESC
                         LIMIT %s
                         """,
-                        [query, limit],
+                        params,
                     )
                 else:
+                    params = []
+                    if user_id:
+                        params.append(user_id)
+                    params.append(limit)
                     cur.execute(
-                        "SELECT id, created_at, updated_at, category, content "
-                        "FROM memories ORDER BY created_at DESC LIMIT %s",
-                        [limit],
+                        f"SELECT id, created_at, updated_at, category, content "
+                        f"FROM memories WHERE 1=1{uid_clause} ORDER BY created_at DESC LIMIT %s",
+                        params,
                     )
                 rows = cur.fetchall()
     except psycopg2.errors.UndefinedTable:
@@ -202,17 +437,23 @@ def _claude_chat(prompt: str, max_tokens: int = 600, model: str = "claude-haiku-
 # Job resolver
 # ---------------------------------------------------------------------------
 
-def _resolve_job(ref: str) -> tuple[int, str]:
+def _resolve_job(ref: str, user_id: str | None = None) -> tuple[int, str]:
     """Return (id, 'Role at Company') for a numeric id or company/role name.
 
     Raises ValueError with a user-facing message if the ref is ambiguous or not found.
     """
     ref = ref.strip()
+    uid_clause = " AND user_id = %s" if user_id else ""
+
     if ref.isdigit():
         job_id = int(ref)
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute("SELECT id, company, role FROM job_applications WHERE id = %s", (job_id,))
+                params = (job_id, user_id) if user_id else (job_id,)
+                cur.execute(
+                    f"SELECT id, company, role FROM job_applications WHERE id = %s{uid_clause}",
+                    params,
+                )
                 row = cur.fetchone()
         if not row:
             raise ValueError(f"Job id={job_id} not found.")
@@ -220,12 +461,20 @@ def _resolve_job(ref: str) -> tuple[int, str]:
 
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute(
-                "SELECT id, company, role FROM job_applications "
-                "WHERE company ILIKE %s OR role ILIKE %s "
-                "ORDER BY updated_at DESC",
-                (f"%{ref}%", f"%{ref}%"),
-            )
+            if user_id:
+                cur.execute(
+                    "SELECT id, company, role FROM job_applications "
+                    "WHERE (company ILIKE %s OR role ILIKE %s) AND user_id = %s "
+                    "ORDER BY updated_at DESC",
+                    (f"%{ref}%", f"%{ref}%", user_id),
+                )
+            else:
+                cur.execute(
+                    "SELECT id, company, role FROM job_applications "
+                    "WHERE company ILIKE %s OR role ILIKE %s "
+                    "ORDER BY updated_at DESC",
+                    (f"%{ref}%", f"%{ref}%"),
+                )
             rows = cur.fetchall()
 
     if not rows:
@@ -247,6 +496,7 @@ def track_job(
     url: str = "",
     notes: str = "",
     job_description: str = "",
+    ctx=None,
 ) -> str:
     """Track a new job application or opportunity.
 
@@ -257,12 +507,13 @@ def track_job(
         notes: Free-form notes about the role or company.
         job_description: Full job description text (paste from the posting — used for cover letters).
     """
+    user_id = _get_user_id(ctx)
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO job_applications (company, role, url, notes, job_description) "
-                "VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                (company, role, url or None, notes or None, job_description or None),
+                "INSERT INTO job_applications (company, role, url, notes, job_description, user_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (company, role, url or None, notes or None, job_description or None, user_id),
             )
             job_id = cur.fetchone()[0]
         conn.commit()
@@ -275,6 +526,7 @@ def update_job(
     status: str = "",
     notes: str = "",
     job_description: str = "",
+    ctx=None,
 ) -> str:
     """Update a job application's status, notes, or job description.
 
@@ -289,8 +541,9 @@ def update_job(
     if not any([status, notes, job_description]):
         return "Nothing to update — provide at least one of: status, notes, job_description."
 
+    user_id = _get_user_id(ctx)
     try:
-        job_id, _ = _resolve_job(job_ref)
+        job_id, _ = _resolve_job(job_ref, user_id=user_id)
     except ValueError as e:
         return str(e)
 
@@ -328,6 +581,7 @@ def log_interaction(
     interaction_type: str,
     notes: str = "",
     contact_name: str = "",
+    ctx=None,
 ) -> str:
     """Log an interaction for a job application.
 
@@ -337,8 +591,9 @@ def log_interaction(
         notes: What happened, what was discussed, next steps.
         contact_name: Name of the person you spoke with.
     """
+    user_id = _get_user_id(ctx)
     try:
-        job_id, _ = _resolve_job(job_ref)
+        job_id, _ = _resolve_job(job_ref, user_id=user_id)
     except ValueError as e:
         return str(e)
 
@@ -359,25 +614,33 @@ def log_interaction(
 
 
 @mcp.tool()
-def job_pipeline(status: str = "") -> str:
+def job_pipeline(status: str = "", ctx=None) -> str:
     """View the job application pipeline, optionally filtered by status.
 
     Args:
         status: Filter by status (researching/applied/screening/interview/offer/rejected/withdrawn).
                 Leave empty to see all applications.
     """
+    user_id = _get_user_id(ctx)
+    uid_clause = " AND user_id = %s" if user_id else ""
+
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             if status:
+                params: list = [status]
+                if user_id:
+                    params.append(user_id)
                 cur.execute(
-                    "SELECT id, company, role, status, url, notes, created_at, updated_at "
-                    "FROM job_applications WHERE status = %s ORDER BY updated_at DESC",
-                    (status,),
+                    f"SELECT id, company, role, status, url, notes, created_at, updated_at "
+                    f"FROM job_applications WHERE status = %s{uid_clause} ORDER BY updated_at DESC",
+                    params,
                 )
             else:
+                params = [user_id] if user_id else []
                 cur.execute(
-                    "SELECT id, company, role, status, url, notes, created_at, updated_at "
-                    "FROM job_applications ORDER BY updated_at DESC"
+                    f"SELECT id, company, role, status, url, notes, created_at, updated_at "
+                    f"FROM job_applications WHERE 1=1{uid_clause} ORDER BY updated_at DESC",
+                    params,
                 )
             jobs = cur.fetchall()
 
@@ -411,7 +674,7 @@ def job_pipeline(status: str = "") -> str:
 
 
 @mcp.tool()
-def job_followup_needed(days: int = 7) -> str:
+def job_followup_needed(days: int = 7, ctx=None) -> str:
     """Show active applications that haven't had any interaction in N days.
 
     Use this as a daily check: "what needs attention today?"
@@ -419,22 +682,29 @@ def job_followup_needed(days: int = 7) -> str:
     Args:
         days: Flag applications with no interaction in this many days (default 7).
     """
+    user_id = _get_user_id(ctx)
+    uid_clause = " AND ja.user_id = %s" if user_id else ""
+    params: list = []
+    if user_id:
+        params.append(user_id)
+    params.append(days)
+
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
                     ja.id, ja.company, ja.role, ja.status, ja.updated_at,
                     max(ji.created_at) AS last_interaction
                 FROM job_applications ja
                 LEFT JOIN job_interactions ji ON ji.application_id = ja.id
-                WHERE ja.status IN ('applied', 'screening', 'interview')
+                WHERE ja.status IN ('applied', 'screening', 'interview'){uid_clause}
                 GROUP BY ja.id, ja.company, ja.role, ja.status, ja.updated_at
                 HAVING max(ji.created_at) < now() - make_interval(days => %s)
                     OR max(ji.created_at) IS NULL
                 ORDER BY last_interaction ASC NULLS FIRST
                 """,
-                (days,),
+                params,
             )
             rows = cur.fetchall()
 
@@ -465,6 +735,7 @@ def draft_cover_letter(
     job_id_or_description: str,
     company: str = "",
     role: str = "",
+    ctx=None,
 ) -> str:
     """Draft a tailored cover letter using background stories from retavyn memory.
 
@@ -472,35 +743,62 @@ def draft_cover_letter(
     then uses Claude Sonnet to synthesize them into a polished cover letter.
 
     Args:
-        job_id_or_description: Either a numeric job ID (e.g. "42") to pull the stored job
+        job_id_or_description: Either a numeric job ID or company name to pull the stored job
             description, OR paste the raw job description text directly.
         company: Company name (auto-filled if using a job_id).
         role: Job title (auto-filled if using a job_id).
     """
+    user_id = _get_user_id(ctx)
     jd = ""
-    if job_id_or_description.strip().isdigit():
-        job_id = int(job_id_or_description.strip())
-        with get_conn() as conn:
-            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute(
-                    "SELECT company, role, job_description FROM job_applications WHERE id = %s",
-                    (job_id,),
+    ref = job_id_or_description.strip()
+
+    if ref.isdigit() or not ref:
+        try:
+            job_id, _ = _resolve_job(ref, user_id=user_id) if ref else (None, None)
+        except ValueError as e:
+            return str(e)
+        if job_id:
+            with get_conn() as conn:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT company, role, job_description FROM job_applications WHERE id = %s",
+                        (job_id,),
+                    )
+                    row = cur.fetchone()
+            if not row:
+                return f"Job id={job_id} not found."
+            if not row["job_description"]:
+                return (
+                    f"Job id={job_id} ({row['role']} at {row['company']}) has no job description stored. "
+                    f"Run update_job first, or pass the JD text directly."
                 )
-                row = cur.fetchone()
-        if not row:
-            return f"Job id={job_id} not found."
-        if not row["job_description"]:
-            return (
-                f"Job id={job_id} ({row['role']} at {row['company']}) has no job description stored. "
-                f"Run update_job({job_id}, job_description='...') first, or pass the JD text directly."
-            )
-        jd = row["job_description"]
-        company = company or row["company"]
-        role = role or row["role"]
+            jd = row["job_description"]
+            company = company or row["company"]
+            role = role or row["role"]
     else:
-        jd = job_id_or_description.strip()
-        if not jd:
-            return "Provide either a job_id or paste the job description text."
+        try:
+            job_id, _ = _resolve_job(ref, user_id=user_id)
+            with get_conn() as conn:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(
+                        "SELECT company, role, job_description FROM job_applications WHERE id = %s",
+                        (job_id,),
+                    )
+                    row = cur.fetchone()
+            if row and row["job_description"]:
+                jd = row["job_description"]
+                company = company or row["company"]
+                role = role or row["role"]
+            elif row:
+                return (
+                    f"{row['role']} at {row['company']} has no job description stored. "
+                    f"Run update_job first, or pass the JD text directly."
+                )
+        except ValueError:
+            jd = ref
+
+    if not jd:
+        return "Provide either a job ID, company name, or paste the job description text."
 
     search_queries = [
         f"{role} {company} infrastructure Kubernetes Terraform GCP cloud platform",
@@ -512,7 +810,7 @@ def draft_cover_letter(
     story_sections: list[str] = []
     seen_ids: set[int] = set()
     for q in search_queries:
-        results_text = _recall_memories(query=q, limit=5)
+        results_text = _recall_memories(query=q, limit=5, user_id=user_id)
         if results_text == "No memories found.":
             continue
         for block in results_text.split("\n\n---\n\n"):
@@ -548,6 +846,7 @@ def draft_resume(
     job_id_or_description: str,
     company: str = "",
     role: str = "",
+    ctx=None,
 ) -> str:
     """Draft tailored resume content using background stories from retavyn memory.
 
@@ -560,11 +859,13 @@ def draft_resume(
         company: Company name (auto-filled if using a job_id).
         role: Job title (auto-filled if using a job_id).
     """
+    user_id = _get_user_id(ctx)
     jd = ""
     ref = job_id_or_description.strip()
+
     if ref.isdigit() or not ref:
         try:
-            job_id, _ = _resolve_job(ref) if ref else (None, None)
+            job_id, _ = _resolve_job(ref, user_id=user_id) if ref else (None, None)
         except ValueError as e:
             return str(e)
         if job_id:
@@ -587,7 +888,7 @@ def draft_resume(
             role = role or row["role"]
     else:
         try:
-            job_id, _ = _resolve_job(ref)
+            job_id, _ = _resolve_job(ref, user_id=user_id)
             with get_conn() as conn:
                 with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                     cur.execute(
@@ -621,7 +922,7 @@ def draft_resume(
     story_sections: list[str] = []
     seen_ids: set[int] = set()
     for q in search_queries:
-        results_text = _recall_memories(query=q, limit=6)
+        results_text = _recall_memories(query=q, limit=6, user_id=user_id)
         if results_text == "No memories found.":
             continue
         for block in results_text.split("\n\n---\n\n"):
@@ -657,5 +958,32 @@ After the content, add a brief "## Memories Used" section listing which memories
 
 
 if __name__ == "__main__":
-    ensure_schema()
-    mcp.run()
+    import uvicorn
+
+    transport = os.environ.get("JOB_SEARCH_TRANSPORT", "stdio")
+
+    if transport in ("sse", "streamable-http"):
+        ensure_schema()
+        mcp_app = mcp.streamable_http_app()
+
+        @contextlib.asynccontextmanager
+        async def lifespan(app):
+            async with mcp.session_manager.run():
+                yield
+
+        app = Starlette(
+            routes=[
+                Route("/.well-known/oauth-authorization-server", oauth_metadata),
+                Route("/.well-known/oauth-protected-resource", protected_resource_metadata),
+                Route("/register", register_client, methods=["POST"]),
+                Route("/authorize", authorize, methods=["GET", "POST"]),
+                Route("/token", token_endpoint, methods=["POST"]),
+                Mount("/", app=mcp_app),
+            ],
+            lifespan=lifespan,
+        )
+        app.add_middleware(OAuthMiddleware)
+        uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("JOB_SEARCH_PORT", "8766")))
+    else:
+        ensure_schema()
+        mcp.run()

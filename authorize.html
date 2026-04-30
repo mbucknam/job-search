@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>job-search — Authorize</title>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Fredoka+One&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    body {{
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0a0a0f;
+      color: #e8e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }}
+    .card {{
+      background: transparent;
+      border: none;
+      border-radius: 16px;
+      padding: 48px 40px;
+      width: 100%;
+      max-width: 800px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+    }}
+    .logo-area {{
+      text-align: center;
+      margin-bottom: 32px;
+    }}
+    .logo-placeholder {{
+      display: inline-block;
+      width: 100%;
+      margin-bottom: 8px;
+    }}
+    h1 {{
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      color: #f0f0fa;
+    }}
+    .subtitle {{
+      font-size: 14px;
+      color: #666680;
+      margin-top: 4px;
+    }}
+    label {{
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: #9999b8;
+      margin-bottom: 6px;
+      margin-top: 24px;
+    }}
+    input[type=password], input[type=text] {{
+      width: 100%;
+      padding: 11px 14px;
+      background: #0e0e16;
+      border: 1px solid #2a2a3a;
+      border-radius: 8px;
+      font-size: 15px;
+      color: #e8e8f0;
+      outline: none;
+      transition: border-color 0.15s;
+      box-sizing: border-box;
+    }}
+    input[type=password]:focus, input[type=text]:focus {{
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99,102,241,0.15);
+    }}
+    input[type=password]::placeholder, input[type=text]::placeholder {{ color: #44445a; }}
+    button {{
+      width: 100%;
+      padding: 12px;
+      margin-top: 20px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      letter-spacing: 0.1px;
+    }}
+    button:hover {{ opacity: 0.9; }}
+    button:active {{ transform: scale(0.98); }}
+    .error {{
+      background: rgba(220,38,38,0.1);
+      border: 1px solid rgba(220,38,38,0.3);
+      color: #f87171;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      margin-top: 16px;
+    }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo-area">
+      <div class="logo-placeholder">{mascot}</div>
+      <p class="subtitle">Enter your access token to connect</p>
+    </div>
+    {error}
+    <form method="POST">
+      <input type="hidden" name="state" value="{state}">
+      <input type="hidden" name="client_id" value="{client_id}">
+      <input type="hidden" name="redirect_uri" value="{redirect_uri}">
+      <input type="hidden" name="code_challenge" value="{code_challenge}">
+      <input type="hidden" name="code_challenge_method" value="{code_challenge_method}">
+      <label for="password">Access Token</label>
+      <div style="position:relative;">
+        <input type="password" id="password" name="password" placeholder="rtv_…" autofocus style="padding-right:44px;">
+        <span onclick="var i=document.getElementById('password');var open=i.type==='password';i.type=open?'text':'password';document.getElementById('eye-open').style.display=open?'none':'block';document.getElementById('eye-shut').style.display=open?'block':'none';" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:#666680;display:flex;align-items:center;">
+          <svg id="eye-open" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg id="eye-shut" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" style="display:none;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.5 10.5A3 3 0 0013.5 13.5M6.3 6.3C4.2 7.8 2.7 10 2 12c1.7 4.4 5.6 7 10 7a9.8 9.8 0 005.7-1.8M9 5.1A9.8 9.8 0 0112 5c4.4 0 8.3 2.6 10 7a10.6 10.6 0 01-1.7 3"/></svg>
+        </span>
+      </div>
+      <button type="submit">Authorize</button>
+    </form>
+  </div>
+</body>
+</html>
