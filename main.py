@@ -57,7 +57,12 @@ _CALLBACK_HTML  = open(os.path.join(_TEMPLATE_DIR, "callback.html")).read()
 
 _auth_codes: dict = {}
 
-mcp = FastMCP("job-search", streamable_http_path="/mcp")
+_transport = os.environ.get("JOB_SEARCH_TRANSPORT", "stdio")
+_mcp_kwargs: dict = {"name": "job-search", "streamable_http_path": "/mcp"}
+if _transport in ("sse", "streamable-http"):
+    _mcp_kwargs["host"] = "0.0.0.0"
+    _mcp_kwargs["port"] = int(os.environ.get("JOB_SEARCH_PORT", "8766"))
+mcp = FastMCP(**_mcp_kwargs)
 
 _pool: psycopg2.pool.ThreadedConnectionPool | None = None
 
