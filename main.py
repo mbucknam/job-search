@@ -115,6 +115,7 @@ def ensure_schema():
             """)
             cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS user_id text")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)")
+            cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS analysis text")
         conn.commit()
 
 
@@ -494,6 +495,46 @@ def _resolve_job(ref: str, user_id: str | None = None) -> tuple[int, str]:
 
 
 # ---------------------------------------------------------------------------
+# Job fit analysis
+# ---------------------------------------------------------------------------
+
+def _analyze_fit(company: str, role: str, job_description: str) -> str:
+    """Run a fit assessment against resume memories and return structured markdown analysis."""
+    resume_text = _recall_memories(query=f"{role} {company} infrastructure DevOps cloud platform", limit=8)
+
+    prompt = f"""You are evaluating a job opportunity for a senior DevOps/infrastructure engineer.
+
+## Candidate Background (from resume corpus)
+{resume_text}
+
+## Job: {role} at {company}
+{job_description[:3000]}
+
+Produce a concise fit assessment in this exact markdown format:
+
+## Fit Assessment: {role} at {company}
+
+**Overall Fit:** [Strong / Moderate / Weak] — one sentence summary
+
+**Stack Alignment**
+- [bullet per technology match or gap]
+
+**Seniority & Scope**
+- [does the role match the candidate's level and type of work?]
+
+**Red Flags**
+- [clearance requirements, domain mismatch, unrealistic requirements, etc. — or "None"]
+
+**Strengths for This Role**
+- [specific experiences from the resume corpus that map well]
+
+**Verdict**
+One or two sentences on whether to prioritize this application."""
+
+    return _claude_chat(prompt, max_tokens=800, model="claude-sonnet-4-6")
+
+
+# ---------------------------------------------------------------------------
 # MCP tools
 # ---------------------------------------------------------------------------
 
@@ -516,16 +557,20 @@ def track_job(
         job_description: Full job description text (paste from the posting — used for cover letters).
     """
     user_id = _get_user_id(ctx)
+    analysis = _analyze_fit(company, role, job_description) if job_description else None
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO job_applications (company, role, url, notes, job_description, user_id) "
-                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (company, role, url or None, notes or None, job_description or None, user_id),
+                "INSERT INTO job_applications (company, role, url, notes, job_description, analysis, user_id) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                (company, role, url or None, notes or None, job_description or None, analysis, user_id),
             )
             job_id = cur.fetchone()[0]
         conn.commit()
-    return f"Tracked job id={job_id}: {role} at {company} (status=researching)"
+    result = f"Tracked job id={job_id}: {role} at {company} (status=researching)"
+    if analysis:
+        result += f"\n\n{analysis}"
+    return result
 
 
 @mcp.tool()
@@ -581,6 +626,40 @@ def update_job(
     if row:
         return f"Updated job id={row['id']}: {row['role']} at {row['company']} → status={row['status']}"
     return f"Job id={job_id} not found."
+
+
+@mcp.tool()
+def analyze_job(job_ref: str, ctx=None) -> str:
+    """Run a fit assessment for a job application and store the result.
+
+    Pulls the stored job description, searches resume memories for relevant experience,
+    and uses Claude Sonnet to produce a structured fit assessment.
+
+    Args:
+        job_ref: The job ID (e.g. "3") or a company/role name (e.g. "dmarcian").
+    """
+    user_id = _get_user_id(ctx)
+    try:
+        job_id, _ = _resolve_job(job_ref, user_id=user_id)
+    except ValueError as e:
+        return str(e)
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT company, role, job_description FROM job_applications WHERE id = %s",
+                (job_id,),
+            )
+            row = cur.fetchone()
+    if not row:
+        return f"Job not found."
+    if not row["job_description"]:
+        return f"{row['role']} at {row['company']} has no job description stored. Run update_job first."
+    analysis = _analyze_fit(row["company"], row["role"], row["job_description"])
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE job_applications SET analysis = %s WHERE id = %s", (analysis, job_id))
+        conn.commit()
+    return analysis
 
 
 @mcp.tool()
