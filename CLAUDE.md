@@ -6,12 +6,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Job search tracker MCP server. Tracks applications, logs interactions, and drafts cover letters by pulling background stories from a retavyn memory store.
 
-Runs as a local stdio MCP server — no HTTP transport, no OAuth.
+Runs as a local stdio MCP server (Claude Code) or as a remote HTTP server on the same VM as retavyn (claude.ai). Both transports are live.
 
 ## Stack
 
 - Python + FastMCP SDK
 - PostgreSQL (shared with retavyn — same host/DB, separate tables)
+- Starlette + Uvicorn (HTTP mode), OAuth 2.0 + PKCE (shared with retavyn)
 - `.env` is a symlink to `../retavyn/.env`
 
 ## Running
@@ -20,6 +21,8 @@ Runs as a local stdio MCP server — no HTTP transport, no OAuth.
 ./setup.sh              # first-time setup (venv + install deps)
 python main.py          # stdio mode (used by Claude Code via ~/.mcp.json)
 ```
+
+HTTP mode is deployed on the GCE VM at `https://mcp-jobs.retavyn.com/mcp`. See SERVER.md for deployment details.
 
 ## MCP Tools
 
@@ -53,6 +56,11 @@ Inherited from retavyn's `.env` via symlink:
 | `OPENAI_API_KEY` | Required if `EMBEDDING_PROVIDER=openai` |
 | `COHERE_API_KEY` | Required if `EMBEDDING_PROVIDER=cohere` |
 | `ANTHROPIC_API_KEY` | Required for `draft_cover_letter` (calls Claude Sonnet) |
+| `JOB_SEARCH_TRANSPORT` | `streamable-http` to enable HTTP mode (default: `stdio`) |
+| `JOB_SEARCH_PORT` | Port for HTTP mode (default: `8766`) |
+| `JOB_SEARCH_ISSUER` | OAuth issuer URL (default: `https://mcp-jobs.retavyn.com`) |
+| `OAUTH_SECRET` | JWT signing secret — shared with retavyn (required for HTTP mode) |
+| `DEFAULT_USER_ID` | User ID for stdio/CLI mode |
 
 ## Notes
 
