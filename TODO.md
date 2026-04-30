@@ -1,0 +1,44 @@
+# TODO
+
+## Vision
+
+job-search gives Claude a persistent job application tracker with AI-assisted resume and cover letter drafting. It connects to retavyn's memory corpus to pull real career stories and tailor application materials to specific roles — so every application starts from actual experience, not a generic template.
+
+Runs as both a local stdio MCP server (Claude Code) and a remote HTTP server (claude.ai), sharing retavyn's PostgreSQL instance and Cloudflare tunnel.
+
+## Tasks
+
+### Done
+- [x] Core tracking — `track_job`, `update_job`, `log_interaction`, `job_pipeline`, `job_followup_needed`
+- [x] Cover letter drafting — `draft_cover_letter` pulls resume stories from retavyn memories via semantic search
+- [x] Resume content drafting — `draft_resume` produces tailored summary + prioritized bullets from memory corpus
+- [x] HTTP transport — deployed at `https://mcp-jobs.retavyn.com/mcp` via shared Cloudflare tunnel
+- [x] OAuth authentication — shared OAuth infrastructure with retavyn (same DB, same OAUTH_SECRET)
+- [x] Multi-user support — per-user token auth via shared `users` table
+- [x] job_ref resolution — accept company name or numeric ID in `update_job` and `log_interaction`
+- [x] Fit analysis — `analyze_job` runs Claude Sonnet fit assessment (stack, seniority, red flags, verdict); auto-runs on `track_job` when JD is provided; stored in `analysis` column
+- [x] Analysis in pipeline — `job_pipeline` now shows fit assessment alongside each application
+- [x] personal/ directory — gitignored local dir for resume/cover letter drafts and review notes
+- [x] Document review — cross-reference generated drafts against memory corpus for hallucinations and factual errors
+
+### Pending
+
+#### Company Intelligence
+- [ ] Web research pass in `analyze_job` — scrape Glassdoor rating, Layoffs.fyi history, funding stage, LinkedIn headcount trend, recent news before fit assessment
+- [ ] Fold company intel into verdict — "strong stack match, but 3 layoffs in 18 months and 2.8 Glassdoor" is more actionable than stack alignment alone
+- [ ] Company health score — structured field alongside fit score
+
+#### Document Quality
+- [ ] Hallucination check tool — cross-reference draft output against memory corpus automatically, flag unverified claims
+- [ ] Version history for drafts — track which draft was sent, diff against revised versions
+- [ ] docx export — generate formatted Word document from markdown draft
+
+#### Pipeline & Workflow
+- [ ] `job_pipeline` stage view — Kanban-style grouping by status instead of flat list
+- [ ] Interview prep tool — given a job, pull relevant stories from memory corpus and format as STAR answers
+- [ ] Salary tracking — add compensation field, track offer details separately from notes
+- [ ] Follow-up email drafting — draft check-in emails based on interaction history
+
+#### Infrastructure
+- [ ] CI/CD — GitLab CI pipeline for auto-deploy on push (git pull + systemctl restart via SSH)
+- [ ] Backfill user_id on track_job — new jobs created via stdio should inherit DEFAULT_USER_ID so CA can see them immediately
