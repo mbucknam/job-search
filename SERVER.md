@@ -23,8 +23,10 @@ Same VM, same tunnel, different port and subdomain.
 ```bash
 gcloud compute ssh retavyn --zone=us-west1-b
 
-# Use HTTPS — the repo is public and the VM has no SSH keys
-sudo git clone https://gitlab.com/retavyn/job-search.git /opt/job-search
+# Use HTTPS — the repo is public and the VM has no SSH keys.
+# Clone to your home directory first, then move to /opt/.
+git clone https://gitlab.com/retavyn/job-search.git
+sudo mv job-search /opt/job-search
 sudo chown -R retavyn:retavyn /opt/job-search
 ```
 
