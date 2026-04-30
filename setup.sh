@@ -2,6 +2,11 @@
 set -e
 cd "$(dirname "$0")"
 
+# Load .env so transport/port vars are available for the systemd block below
+if [[ -f .env ]]; then
+  set -a; source .env; set +a
+fi
+
 python3 -m venv venv
 venv/bin/pip install -e .
 
