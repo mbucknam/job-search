@@ -362,58 +362,42 @@ def _format_memory(row: dict) -> str:
 def _recall_memories(query: str, limit: int = 5, user_id: str | None = None) -> str:
     """Search retavyn's memories table. Used by draft_cover_letter and draft_resume.
 
-    Always scopes to DEFAULT_USER_ID (retavyn's user), not the job-search OAuth user_id.
-    In HTTP mode these differ because each server issues its own JWT.
+    No user_id filter — the memories table is single-user (personal retavyn instance)
+    and resume memories were stored with user_id=NULL before DEFAULT_USER_ID was set.
     """
     query_vec = embed_text(query, input_type="search_query") if query else None
-    retavyn_uid = DEFAULT_USER_ID or None
-    uid_clause = " AND user_id = %s" if retavyn_uid else ""
 
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 if query and query_vec is not None:
-                    params: list = [query_vec, query]
-                    if retavyn_uid:
-                        params.append(retavyn_uid)
-                    params.append(limit)
                     cur.execute(
-                        f"""
+                        """
                         SELECT id, created_at, updated_at, category, content,
                           COALESCE(1 - (embedding <=> %s::vector), 0) * 0.6
                           + ts_rank(search_vector, websearch_to_tsquery('english', %s)) * 0.4 AS score
                         FROM memories
-                        WHERE 1=1{uid_clause}
                         ORDER BY score DESC
                         LIMIT %s
                         """,
-                        params,
+                        [query_vec, query, limit],
                     )
                 elif query:
-                    params = [query]
-                    if retavyn_uid:
-                        params.append(retavyn_uid)
-                    params.append(limit)
                     cur.execute(
-                        f"""
+                        """
                         SELECT id, created_at, updated_at, category, content,
                           ts_rank(search_vector, websearch_to_tsquery('english', %s)) AS score
                         FROM memories
-                        WHERE 1=1{uid_clause}
                         ORDER BY score DESC, created_at DESC
                         LIMIT %s
                         """,
-                        params,
+                        [query, limit],
                     )
                 else:
-                    params = []
-                    if retavyn_uid:
-                        params.append(retavyn_uid)
-                    params.append(limit)
                     cur.execute(
-                        f"SELECT id, created_at, updated_at, category, content "
-                        f"FROM memories WHERE 1=1{uid_clause} ORDER BY created_at DESC LIMIT %s",
-                        params,
+                        "SELECT id, created_at, updated_at, category, content "
+                        "FROM memories ORDER BY created_at DESC LIMIT %s",
+                        [limit],
                     )
                 rows = cur.fetchall()
     except psycopg2.errors.UndefinedTable:
