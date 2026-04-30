@@ -23,12 +23,14 @@ Same VM, same tunnel, different port and subdomain.
 ```bash
 gcloud compute ssh retavyn --zone=us-west1-b
 
-# Use HTTPS — the repo is public and the VM has no SSH keys.
+# Use HTTPS — the VM has no SSH keys configured.
 # Clone to your home directory first, then move to /opt/.
 git clone https://gitlab.com/retavyn/job-search.git
 sudo mv job-search /opt/job-search
 sudo chown -R retavyn:retavyn /opt/job-search
 ```
+
+> **Note:** Do not use the SSH clone URL (`git@gitlab.com:...`) — the VM has no SSH keys and you'll get `Permission denied (publickey)`. HTTPS requires no credentials for a public repo.
 
 ### 2. Symlink .env from retavyn
 
@@ -39,6 +41,8 @@ sudo -u retavyn ln -sf /opt/retavyn/.env /opt/job-search/.env
 ```
 
 ### 3. Add job-search vars to retavyn's .env
+
+Use `tee -a` to append — opening the file in an editor without sudo will let you edit but not save.
 
 ```bash
 sudo -u retavyn tee -a /opt/retavyn/.env > /dev/null << EOF
@@ -60,7 +64,9 @@ cd /opt/job-search
 sudo bash setup.sh
 ```
 
-Run as your sudo-capable login user (not as retavyn). setup.sh uses `$SUDO_USER` to set the service's `User=` field, so the process still runs as retavyn. Because `JOB_SEARCH_TRANSPORT` is set in `.env`, setup.sh installs and starts the `job-search` systemd service automatically.
+Run as your sudo-capable login user — **not** as retavyn. setup.sh calls `sudo` internally to install the systemd service, and retavyn has no sudo access. setup.sh uses `$SUDO_USER` to set the service's `User=` field so the process still runs as retavyn.
+
+Because `JOB_SEARCH_TRANSPORT` is set in `.env`, setup.sh installs and starts the `job-search` systemd service automatically.
 
 Verify it's running:
 
@@ -72,44 +78,45 @@ sudo systemctl status job-search
 
 ## Cloudflare tunnel setup
 
-job-search reuses the existing retavyn tunnel — just add a new ingress rule and DNS record.
+job-search reuses the existing retavyn tunnel — add one ingress rule and one DNS record.
 
-All cloudflared commands run as retavyn because the tunnel credentials live in `/home/retavyn/.cloudflared/`.
+> **Note:** The active cloudflared config is `/etc/cloudflared/config.yml` — not `/home/retavyn/.cloudflared/config.yml`. Edit the one in `/etc/`.
 
 ### 5. Authenticate cloudflared (if cert.pem is missing)
 
-`tunnel route dns` needs a Cloudflare API cert. Check if it exists:
+`tunnel route dns` requires a Cloudflare API cert. Check if it exists:
 
 ```bash
-sudo -u retavyn ls /home/retavyn/.cloudflared/
+ls /home/<user>/.cloudflared/
 ```
 
-If `cert.pem` is not listed, log in to generate it (opens a browser URL — visit it and authorize):
+If `cert.pem` is not listed, log in to generate it (prints a browser URL — visit it and authorize):
 
 ```bash
-sudo -u retavyn cloudflared tunnel login
+cloudflared tunnel login
 ```
 
 ### 6. Add DNS record
 
 ```bash
-sudo -u retavyn cloudflared tunnel route dns retavyn mcp-jobs.retavyn.com
+cloudflared tunnel route dns retavyn mcp-jobs.retavyn.com
 ```
 
-### 7. Write the tunnel config
+Safe to run twice — it's idempotent and will report "already configured" on a repeat run.
 
-Get your tunnel ID:
+### 7. Add ingress rule to tunnel config
+
+Edit `/etc/cloudflared/config.yml` and add the job-search rule before the catch-all:
 
 ```bash
-sudo -u retavyn cloudflared tunnel list
+sudo nano /etc/cloudflared/config.yml
 ```
 
-Create `/home/retavyn/.cloudflared/config.yml` with both ingress rules (substitute your tunnel ID):
+The file should look like this after editing:
 
-```bash
-sudo -u retavyn tee /home/retavyn/.cloudflared/config.yml > /dev/null <<'EOF'
+```yaml
 tunnel: retavyn
-credentials-file: /home/retavyn/.cloudflared/<TUNNEL_ID>.json
+credentials-file: /home/<user>/.cloudflared/<tunnel-uuid>.json
 
 ingress:
   - hostname: mcp.retavyn.com
@@ -117,7 +124,14 @@ ingress:
   - hostname: mcp-jobs.retavyn.com
     service: http://localhost:8766
   - service: http_status:404
-EOF
+```
+
+> **Note:** Use `nano` rather than copy-pasting a `tee` heredoc from a terminal — the terminal wraps long lines and injects extra spaces that corrupt the YAML indentation.
+
+Validate before restarting:
+
+```bash
+cloudflared tunnel ingress validate
 ```
 
 ### 8. Restart cloudflared
