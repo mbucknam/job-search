@@ -360,17 +360,22 @@ def _format_memory(row: dict) -> str:
 
 
 def _recall_memories(query: str, limit: int = 5, user_id: str | None = None) -> str:
-    """Search retavyn's memories table. Used by draft_cover_letter and draft_resume."""
+    """Search retavyn's memories table. Used by draft_cover_letter and draft_resume.
+
+    Always scopes to DEFAULT_USER_ID (retavyn's user), not the job-search OAuth user_id.
+    In HTTP mode these differ because each server issues its own JWT.
+    """
     query_vec = embed_text(query, input_type="search_query") if query else None
-    uid_clause = " AND user_id = %s" if user_id else ""
+    retavyn_uid = DEFAULT_USER_ID or None
+    uid_clause = " AND user_id = %s" if retavyn_uid else ""
 
     try:
         with get_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 if query and query_vec is not None:
                     params: list = [query_vec, query]
-                    if user_id:
-                        params.append(user_id)
+                    if retavyn_uid:
+                        params.append(retavyn_uid)
                     params.append(limit)
                     cur.execute(
                         f"""
@@ -386,8 +391,8 @@ def _recall_memories(query: str, limit: int = 5, user_id: str | None = None) -> 
                     )
                 elif query:
                     params = [query]
-                    if user_id:
-                        params.append(user_id)
+                    if retavyn_uid:
+                        params.append(retavyn_uid)
                     params.append(limit)
                     cur.execute(
                         f"""
@@ -402,8 +407,8 @@ def _recall_memories(query: str, limit: int = 5, user_id: str | None = None) -> 
                     )
                 else:
                     params = []
-                    if user_id:
-                        params.append(user_id)
+                    if retavyn_uid:
+                        params.append(retavyn_uid)
                     params.append(limit)
                     cur.execute(
                         f"SELECT id, created_at, updated_at, category, content "
