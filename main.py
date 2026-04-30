@@ -718,14 +718,14 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                 if user_id:
                     params.append(user_id)
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
                     f"FROM job_applications WHERE status = %s{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
             else:
                 params = [user_id] if user_id else []
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
                     f"FROM job_applications WHERE 1=1{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
@@ -751,10 +751,11 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                         last_str += f" — {last['notes'][:80]}"
                 url_str = f" ({job['url']})" if job["url"] else ""
                 notes_str = f"\n    Notes: {job['notes'][:100]}" if job["notes"] else ""
+                analysis_str = f"\n\n{job['analysis']}" if job["analysis"] else ""
                 updated = job["updated_at"].strftime("%Y-%m-%d")
                 lines.append(
                     f"**[{job['status'].upper()}] id={job['id']} — {job['role']} @ {job['company']}**{url_str}"
-                    f"\n    Updated: {updated}{last_str}{notes_str}"
+                    f"\n    Updated: {updated}{last_str}{notes_str}{analysis_str}"
                 )
 
     return "\n\n".join(lines)
