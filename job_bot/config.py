@@ -29,9 +29,11 @@ Scale / accomplishments:
 - SMTP takeover remediation
 
 Targeting: Senior / Staff / Lead — DevOps, Platform Engineering, SRE, Infrastructure
-Prefers: Remote-first, GCP shops, Series A-C tech startups or mid-market tech
-Will consider: AWS/Azure if strong remote culture
+Prefers: Remote-first, GCP shops
+Will consider: AWS/Azure if strong remote culture; any company size or funding stage
 Must have: remote option (full-remote preferred)
+Hard pass: defense, government, military contractors
+Comp floor: see profile.txt
 Location bonus: South Carolina (but not required)
 """
 
