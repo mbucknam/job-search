@@ -101,9 +101,9 @@ GREENHOUSE_COMPANIES = [
 # jobs.lever.co/{slug} have rate-limiting or use custom career sites —
 # add slugs here only after confirming the API returns job data.
 LEVER_COMPANIES: list[str] = [
-    # Add verified slugs as you find them.
-    # Check https://jobs.lever.co/{slug} first to confirm the right company,
-    # then confirm the API responds at api.lever.co/v0/postings/{slug}
+    "plaid",      # fintech infrastructure
+    "metabase",   # open-source BI
+    "neon",       # serverless Postgres
 ]
 
 # Ashby: API requires authentication — not usable for public scraping.

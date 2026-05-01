@@ -99,6 +99,33 @@ def scrape_ashby(company_slug: str) -> list[Job]:
     return jobs
 
 
+def scrape_remotive() -> list[Job]:
+    data = _fetch_json(
+        "https://remotive.com/api/remote-jobs?category=devops-sysadmin&limit=100",
+        timeout=15,
+    )
+    if not data or "jobs" not in data:
+        print("[remotive] no data returned", file=sys.stderr)
+        return []
+    jobs = []
+    for j in data["jobs"]:
+        title = j.get("title", "").strip()
+        url = j.get("url", "").strip()
+        if not title or not url:
+            continue
+        desc = re.sub(r"<[^>]+>", " ", j.get("description", ""))
+        jobs.append(Job(
+            title=title,
+            company=j.get("company_name", "").strip(),
+            url=url,
+            description=desc[:3000],
+            source="remotive",
+            location=j.get("candidate_required_location", "").strip(),
+        ))
+    print(f"[remotive] fetched {len(jobs)} jobs")
+    return jobs
+
+
 def scrape_remoteok() -> list[Job]:
     DEVOPS_TAGS = {"devops", "sre", "infrastructure", "platform", "cloud", "kubernetes", "terraform", "ops"}
     data = _fetch_json("https://remoteok.com/api", timeout=15)
@@ -139,5 +166,6 @@ def scrape_all(
         jobs.extend(scrape_lever(slug))
     for slug in ashby_slugs:
         jobs.extend(scrape_ashby(slug))
+    jobs.extend(scrape_remotive())
     jobs.extend(scrape_remoteok())
     return jobs

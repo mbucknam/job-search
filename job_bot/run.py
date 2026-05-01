@@ -39,7 +39,7 @@ def main() -> None:
     print(
         f"Scraping {len(GREENHOUSE_COMPANIES)} Greenhouse + "
         f"{len(LEVER_COMPANIES)} Lever + "
-        f"{len(ASHBY_COMPANIES)} Ashby companies + RSS feeds..."
+        f"{len(ASHBY_COMPANIES)} Ashby companies + Remotive + RemoteOK..."
     )
 
     all_jobs = scrape_all(GREENHOUSE_COMPANIES, LEVER_COMPANIES, ASHBY_COMPANIES)
