@@ -3,10 +3,11 @@
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 
-from .config import AUTO_DISQUALIFY, PROFILE, SCORE_THRESHOLD
+from .config import AUTO_DISQUALIFY, PROFILE, SCORE_THRESHOLD, TITLE_KEYWORDS
 from .scraper import Job
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -15,6 +16,11 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 def _is_disqualified(job: Job) -> bool:
     text = f"{job.title} {job.description}".lower()
     return any(kw in text for kw in AUTO_DISQUALIFY)
+
+
+def _title_matches(job: Job) -> bool:
+    title = job.title.lower()
+    return any(kw in title for kw in TITLE_KEYWORDS)
 
 
 def _score_job(job: Job) -> dict:
@@ -57,17 +63,30 @@ Return ONLY valid JSON (no markdown, no explanation):
         match = re.search(r"\{.*\}", text, re.DOTALL)
         if match:
             return json.loads(match.group())
-    except Exception:
-        pass
+        print(f"  [score] Unexpected response for {job.title} @ {job.company}: {text[:200]}", file=sys.stderr)
+    except urllib.error.HTTPError as e:
+        print(f"  [score] HTTP {e.code} scoring {job.title} @ {job.company}: {e.read().decode()[:200]}", file=sys.stderr)
+    except urllib.error.URLError as e:
+        print(f"  [score] Network error scoring {job.title} @ {job.company}: {e.reason}", file=sys.stderr)
+    except Exception as e:
+        print(f"  [score] Failed to score {job.title} @ {job.company}: {e}", file=sys.stderr)
     return {"score": 0, "summary": "Scoring failed.", "skills": [], "red_flags": "Error"}
 
 
-def score_jobs(jobs: list[Job]) -> list[dict]:
+def score_jobs(jobs: list[Job], limit: int | None = None) -> list[dict]:
     """Filter and score jobs. Returns only those at or above SCORE_THRESHOLD, sorted descending."""
+    if not ANTHROPIC_API_KEY:
+        print("ERROR: ANTHROPIC_API_KEY not set — all scoring will fail", file=sys.stderr)
+
+    candidates = [j for j in jobs if not _is_disqualified(j) and _title_matches(j)]
+    print(f"{len(candidates)} jobs pass title filter (from {len(jobs)} new)")
+
+    if limit is not None:
+        candidates = candidates[:limit]
+        print(f"Capped to {limit} for this run")
+
     results = []
-    for job in jobs:
-        if _is_disqualified(job):
-            continue
+    for job in candidates:
         result = _score_job(job)
         score = result.get("score", 0)
         if score >= SCORE_THRESHOLD:
@@ -76,6 +95,7 @@ def score_jobs(jobs: list[Job]) -> list[dict]:
                 "company": job.company,
                 "url": job.url,
                 "source": job.source,
+                "description": job.description,
                 **result,
             })
     return sorted(results, key=lambda x: x.get("score", 0), reverse=True)

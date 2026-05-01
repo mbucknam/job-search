@@ -10,6 +10,45 @@ fi
 python3 -m venv venv
 venv/bin/pip install -e .
 
+# Install job-bot systemd timer (always — runs daily on the VM)
+SERVICE_USER="${SUDO_USER:-$USER}"
+BOT_SERVICE=/etc/systemd/system/job-bot.service
+BOT_TIMER=/etc/systemd/system/job-bot.timer
+
+sudo tee "$BOT_SERVICE" > /dev/null <<EOF
+[Unit]
+Description=Job bot — daily ATS scraper with Claude scoring and ntfy digest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${SERVICE_USER}
+WorkingDirectory=$(pwd)
+EnvironmentFile=$(pwd)/.env
+ExecStart=$(pwd)/venv/bin/python -m job_bot.run
+StandardOutput=journal
+StandardError=journal
+EOF
+
+sudo tee "$BOT_TIMER" > /dev/null <<EOF
+[Unit]
+Description=Run job-bot daily at 8am UTC
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now job-bot.timer
+echo "job-bot timer installed — runs daily at 08:00 UTC"
+echo "  Manual run: sudo systemctl start job-bot"
+echo "  Logs:       journalctl -u job-bot -f"
+
 if [[ "${JOB_SEARCH_TRANSPORT}" == "sse" || "${JOB_SEARCH_TRANSPORT}" == "streamable-http" ]]; then
   PORT="${JOB_SEARCH_PORT:-8766}"
   # SERVICE_USER: use $SUDO_USER (the invoking user when run via sudo) if set,

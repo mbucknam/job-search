@@ -161,6 +161,32 @@ claude mcp add --transport http -s user job-search https://mcp-jobs.retavyn.com/
 
 ---
 
+## Job Bot
+
+`setup.sh` installs a systemd timer that runs `python -m job_bot.run` daily at 08:00 UTC. It scrapes Greenhouse/Lever/RSS, scores matches via Claude Haiku, auto-tracks them into the pipeline, and sends an ntfy digest.
+
+**Trigger a manual run:**
+
+```bash
+gcloud compute ssh retavyn --zone=us-west1-b --command="sudo systemctl start job-bot"
+```
+
+**Watch it run live:**
+
+```bash
+gcloud compute ssh retavyn --zone=us-west1-b --command="sudo journalctl -u job-bot -f"
+```
+
+**Check timer schedule:**
+
+```bash
+gcloud compute ssh retavyn --zone=us-west1-b --command="systemctl list-timers job-bot.timer"
+```
+
+The seen-URL cache lives at `/opt/job-search/.seen_urls.json` and persists across runs. To force a full rescan (re-score all jobs), delete it before triggering a run.
+
+---
+
 ## Maintenance
 
 **Deploy code updates:**

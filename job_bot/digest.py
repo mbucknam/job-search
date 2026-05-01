@@ -2,6 +2,8 @@
 
 import json
 import os
+import sys
+import urllib.error
 import urllib.request
 
 SLACK_WEBHOOK_URL = os.environ.get("SLACK_WEBHOOK_URL", "")
@@ -62,8 +64,11 @@ def send_slack(jobs: list[dict]) -> bool:
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status == 200
-    except Exception:
-        return False
+    except urllib.error.HTTPError as e:
+        print(f"[slack] HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+    except Exception as e:
+        print(f"[slack] {e}", file=sys.stderr)
+    return False
 
 
 def send_ntfy(jobs: list[dict]) -> bool:
@@ -81,7 +86,7 @@ def send_ntfy(jobs: list[dict]) -> bool:
         lines.append("")
 
     body = "\n".join(lines).strip().encode()
-    title = f"Job Digest — {len(jobs)} match{'es' if len(jobs) != 1 else ''}"
+    title = f"Job Digest - {len(jobs)} match{'es' if len(jobs) != 1 else ''}"
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=body,
@@ -89,14 +94,18 @@ def send_ntfy(jobs: list[dict]) -> bool:
             "Title": title,
             "Priority": "default",
             "Tags": "briefcase",
+            "Click": "https://claude.ai",
         },
         method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status == 200
-    except Exception:
-        return False
+    except urllib.error.HTTPError as e:
+        print(f"[ntfy] HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+    except Exception as e:
+        print(f"[ntfy] {e}", file=sys.stderr)
+    return False
 
 
 def print_digest(jobs: list[dict]) -> None:

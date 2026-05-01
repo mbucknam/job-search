@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Daily job bot — scrape ATS boards + RSS, score via Claude, send digest."""
 
+import argparse
 import json
 import os
 import sys
@@ -9,6 +10,7 @@ from .config import ASHBY_COMPANIES, GREENHOUSE_COMPANIES, LEVER_COMPANIES
 from .digest import print_digest, send_ntfy, send_slack
 from .scraper import scrape_all
 from .scorer import score_jobs
+from .tracker import track_matches
 
 # Seen-URL state file — persisted across CI runs via GitLab cache
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +32,10 @@ def _save_seen(seen: set[str]) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, metavar="N", help="Cap jobs scored to N (for test runs)")
+    args = parser.parse_args()
+
     print(
         f"Scraping {len(GREENHOUSE_COMPANIES)} Greenhouse + "
         f"{len(LEVER_COMPANIES)} Lever + "
@@ -51,11 +57,15 @@ def main() -> None:
         print("Nothing new today. Done.")
         return
 
-    print(f"Scoring {len(new_jobs)} new jobs via Claude Haiku...")
-    matches = score_jobs(new_jobs)
+    print(f"Scoring new jobs via Claude Haiku...")
+    matches = score_jobs(new_jobs, limit=args.limit)
     print(f"{len(matches)} jobs scored at threshold or above")
 
     print_digest(matches)
+
+    if matches:
+        tracked = track_matches(matches)
+        print(f"{tracked} new job(s) added to pipeline")
 
     if matches:
         if send_ntfy(matches):

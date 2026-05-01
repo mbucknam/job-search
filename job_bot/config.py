@@ -35,6 +35,16 @@ Must have: remote option (full-remote preferred)
 Location bonus: South Carolina (but not required)
 """
 
+TITLE_KEYWORDS = [
+    "devops", "dev ops", "devsecops",
+    "platform engineer", "platform engineering",
+    "sre", "site reliability",
+    "infrastructure engineer", "infra engineer",
+    "cloud engineer", "cloud ops",
+    "reliability engineer",
+    "ops engineer", "operations engineer",
+]
+
 AUTO_DISQUALIFY = [
     "junior", "mid-level", "associate", "entry level", "entry-level",
     "on-site only", "no remote", "in-office", "onsite only",
