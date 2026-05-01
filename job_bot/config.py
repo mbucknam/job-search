@@ -81,6 +81,15 @@ GREENHOUSE_COMPANIES = [
     "dagsterlabs",     # 4 jobs
     "circleci",        # 13 jobs
     "temporal",        # (variable)
+    "mongodb",         # 427 jobs
+    "stripe",          # 493 jobs
+    "brex",            # 227 jobs
+    "twilio",          # 148 jobs
+    "airtable",        # 33 jobs
+    "tailscale",       # 46 jobs
+    "fastly",          # 65 jobs
+    "dbtlabsinc",      # 47 jobs
+    "netlify",         # 2 jobs
 ]
 
 # Lever: api.lever.co/v0/postings/{slug}

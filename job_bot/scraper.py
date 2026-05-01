@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -157,6 +158,8 @@ def scrape_weworkremotely() -> list[Job]:
             source="weworkremotely",
         ))
     return jobs
+
+
 
 
 def scrape_all(
