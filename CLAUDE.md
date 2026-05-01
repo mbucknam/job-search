@@ -32,6 +32,7 @@ HTTP mode is deployed on the GCE VM at `https://mcp-jobs.retavyn.com/mcp`. See S
 | `update_job` | Update status, notes, or job description |
 | `log_interaction` | Log a phone screen, interview, follow-up, etc. |
 | `job_pipeline` | View all applications, optionally filtered by status |
+| `get_job` | Get full details for a single job — status, URL, notes, analysis, interaction history |
 | `job_followup_needed` | Show active applications overdue for contact |
 | `draft_cover_letter` | Draft a tailored cover letter using retavyn memories |
 | `draft_resume` | Draft tailored resume content prioritized for a specific role |

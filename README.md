@@ -35,6 +35,7 @@ Track job applications, log every interaction, and draft tailored cover letters 
 | `update_job` | Update status, notes, or job description by ID or company name |
 | `log_interaction` | Record a phone screen, interview, follow-up, offer, or rejection |
 | `job_pipeline` | View all applications, optionally filtered by status |
+| `get_job` | Full details for one application — status, URL, notes, analysis, full interaction history |
 | `job_followup_needed` | List active applications overdue for contact |
 | `analyze_job` | Run a fit assessment on any tracked job — stack alignment, seniority, red flags, verdict |
 | `draft_cover_letter` | Draft a tailored cover letter from a job ID, company name, or pasted JD |

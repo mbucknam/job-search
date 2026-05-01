@@ -762,6 +762,61 @@ def job_pipeline(status: str = "", ctx=None) -> str:
 
 
 @mcp.tool()
+def get_job(job_ref: str, ctx=None) -> str:
+    """Get full details for a single job application — status, URL, notes, fit analysis, and interaction history.
+
+    Args:
+        job_ref: Job ID (e.g. "12") or company/role name (e.g. "Elastic").
+    """
+    user_id = _get_user_id(ctx)
+    try:
+        job_id, _ = _resolve_job(job_ref, user_id)
+    except ValueError as e:
+        return str(e)
+
+    with get_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
+                "FROM job_applications WHERE id = %s",
+                (job_id,),
+            )
+            job = cur.fetchone()
+            if not job:
+                return f"Job id={job_id} not found."
+
+            cur.execute(
+                "SELECT interaction_type, contact_name, notes, created_at "
+                "FROM job_interactions WHERE application_id = %s ORDER BY created_at ASC",
+                (job_id,),
+            )
+            interactions = cur.fetchall()
+
+    url_line = f"\n**URL:** {job['url']}" if job["url"] else ""
+    notes_line = f"\n**Notes:** {job['notes']}" if job["notes"] else ""
+    analysis_section = f"\n\n{job['analysis']}" if job["analysis"] else ""
+
+    header = (
+        f"## {job['role']} @ {job['company']}"
+        f"\n**Status:** {job['status'].upper()}  |  id={job['id']}  |  Added: {job['created_at'].strftime('%Y-%m-%d')}"
+        f"{url_line}{notes_line}"
+    )
+
+    if interactions:
+        history_lines = ["\n\n### Interaction History"]
+        for i in interactions:
+            who = f" with {i['contact_name']}" if i["contact_name"] else ""
+            when = i["created_at"].strftime("%Y-%m-%d")
+            note = f" — {i['notes']}" if i["notes"] else ""
+            history_lines.append(f"- **{i['interaction_type']}**{who} on {when}{note}")
+        history = "\n".join(history_lines)
+    else:
+        history = ""
+
+    return header + analysis_section + history
+
+
+@mcp.tool()
 def job_followup_needed(days: int = 7, ctx=None) -> str:
     """Show active applications that haven't had any interaction in N days.
 
