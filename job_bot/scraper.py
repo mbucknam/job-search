@@ -1,11 +1,10 @@
-"""Job board scrapers — Greenhouse, Lever, Ashby, RemoteOK, We Work Remotely."""
+"""Job board scrapers — Greenhouse, Lever, Ashby, RemoteOK."""
 
 import json
 import re
 import sys
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 
@@ -127,40 +126,6 @@ def scrape_remoteok() -> list[Job]:
     return jobs
 
 
-def scrape_weworkremotely() -> list[Job]:
-    try:
-        req = urllib.request.Request(
-            "https://weworkremotely.com/categories/remote-devops-sysadmin-jobs.rss",
-            headers={"User-Agent": "job-bot/1.0"},
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            content = resp.read()
-        root = ET.fromstring(content)
-    except Exception:
-        return []
-
-    jobs = []
-    for item in root.findall(".//item"):
-        title_raw = item.findtext("title", "").strip()
-        link = item.findtext("link", "").strip()
-        if not title_raw or not link:
-            continue
-        desc = re.sub(r"<[^>]+>", " ", item.findtext("description", ""))
-        if ": " in title_raw:
-            company, title = title_raw.split(": ", 1)
-        else:
-            company, title = "", title_raw
-        jobs.append(Job(
-            title=title.strip(),
-            company=company.strip(),
-            url=link,
-            description=desc[:3000],
-            source="weworkremotely",
-        ))
-    return jobs
-
-
-
 
 def scrape_all(
     greenhouse_slugs: list[str],
@@ -175,5 +140,4 @@ def scrape_all(
     for slug in ashby_slugs:
         jobs.extend(scrape_ashby(slug))
     jobs.extend(scrape_remoteok())
-    jobs.extend(scrape_weworkremotely())
     return jobs
