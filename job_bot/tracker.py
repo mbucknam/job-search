@@ -65,9 +65,10 @@ def track_matches(jobs: list[dict]) -> int:
                 analysis = _format_analysis(job)
                 notes = f"Auto-tracked by job-bot (source: {job.get('source', 'unknown')}, score: {job.get('score', 0)}/10)"
                 salary = job.get("salary_range") or None
+                location = job.get("location") or None
                 cur.execute(
-                    "INSERT INTO job_applications (company, role, url, notes, job_description, analysis, salary_range, user_id) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    "INSERT INTO job_applications (company, role, url, notes, job_description, analysis, salary_range, location, user_id) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                     (
                         job["company"],
                         job["title"],
@@ -76,6 +77,7 @@ def track_matches(jobs: list[dict]) -> int:
                         job.get("description", "") or None,
                         analysis,
                         salary,
+                        location,
                         DEFAULT_USER_ID or None,
                     ),
                 )

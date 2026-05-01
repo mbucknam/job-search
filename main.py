@@ -117,6 +117,7 @@ def ensure_schema():
             cur.execute("CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)")
             cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS analysis text")
             cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS salary_range text")
+            cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS location text")
         conn.commit()
 
 
@@ -724,14 +725,14 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                 if user_id:
                     params.append(user_id)
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, location, created_at, updated_at "
                     f"FROM job_applications WHERE status = %s{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
             else:
                 params = [user_id] if user_id else []
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, location, created_at, updated_at "
                     f"FROM job_applications WHERE 1=1{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
@@ -756,12 +757,13 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                     if last["notes"]:
                         last_str += f" — {last['notes'][:80]}"
                 url_str = f" ({job['url']})" if job["url"] else ""
+                location_str = f" [{job['location']}]" if job["location"] else ""
                 salary_str = f"\n    Salary: {job['salary_range']}" if job["salary_range"] else ""
                 notes_str = f"\n    Notes: {job['notes'][:100]}" if job["notes"] else ""
                 analysis_str = f"\n\n{job['analysis']}" if job["analysis"] else ""
                 updated = job["updated_at"].strftime("%Y-%m-%d")
                 lines.append(
-                    f"**[{job['status'].upper()}] id={job['id']} — {job['role']} @ {job['company']}**{url_str}"
+                    f"**[{job['status'].upper()}] id={job['id']} — {job['role']} @ {job['company']}**{location_str}{url_str}"
                     f"\n    Updated: {updated}{last_str}{salary_str}{notes_str}{analysis_str}"
                 )
 
@@ -784,7 +786,7 @@ def get_job(job_ref: str, ctx=None) -> str:
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
+                "SELECT id, company, role, status, url, notes, analysis, salary_range, location, created_at, updated_at "
                 "FROM job_applications WHERE id = %s",
                 (job_id,),
             )
@@ -800,6 +802,7 @@ def get_job(job_ref: str, ctx=None) -> str:
             interactions = cur.fetchall()
 
     url_line = f"\n**URL:** {job['url']}" if job["url"] else ""
+    location_line = f"\n**Location:** {job['location']}" if job["location"] else ""
     salary_line = f"\n**Salary:** {job['salary_range']}" if job["salary_range"] else "\n**Salary:** not posted"
     notes_line = f"\n**Notes:** {job['notes']}" if job["notes"] else ""
     analysis_section = f"\n\n{job['analysis']}" if job["analysis"] else ""
@@ -807,7 +810,7 @@ def get_job(job_ref: str, ctx=None) -> str:
     header = (
         f"## {job['role']} @ {job['company']}"
         f"\n**Status:** {job['status'].upper()}  |  id={job['id']}  |  Added: {job['created_at'].strftime('%Y-%m-%d')}"
-        f"{url_line}{salary_line}{notes_line}"
+        f"{url_line}{location_line}{salary_line}{notes_line}"
     )
 
     if interactions:

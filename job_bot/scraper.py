@@ -15,6 +15,7 @@ class Job:
     url: str
     description: str
     source: str
+    location: str = ""
 
 
 def _fetch_json(url: str, timeout: int = 10) -> dict | list | None:
@@ -39,12 +40,14 @@ def scrape_greenhouse(company_slug: str) -> list[Job]:
         if not title or not url:
             continue
         desc = re.sub(r"<[^>]+>", " ", j.get("content", ""))
+        location = j.get("location", {}).get("name", "").strip()
         jobs.append(Job(
             title=title,
             company=j.get("departments", [{}])[0].get("name", company_slug) if j.get("departments") else company_slug,
             url=url,
             description=desc[:3000],
             source="greenhouse",
+            location=location,
         ))
     return jobs
 
@@ -60,12 +63,14 @@ def scrape_lever(company_slug: str) -> list[Job]:
         if not title or not url:
             continue
         desc = j.get("descriptionPlain", "") or re.sub(r"<[^>]+>", " ", j.get("description", ""))
+        location = j.get("categories", {}).get("location", "").strip()
         jobs.append(Job(
             title=title,
             company=company_slug,
             url=url,
             description=desc[:3000],
             source="lever",
+            location=location,
         ))
     return jobs
 

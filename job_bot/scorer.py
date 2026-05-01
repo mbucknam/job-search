@@ -24,6 +24,7 @@ def _title_matches(job: Job) -> bool:
 
 
 def _score_job(job: Job) -> dict:
+    location_line = f"Location: {job.location}" if job.location else "Location: not specified"
     prompt = f"""Score this job opportunity for a senior DevOps/Platform engineer.
 
 ## Candidate Profile
@@ -32,6 +33,7 @@ def _score_job(job: Job) -> dict:
 ## Job: {job.title} at {job.company}
 Source: {job.source}
 URL: {job.url}
+{location_line}
 
 {job.description[:3000]}
 
@@ -97,6 +99,7 @@ def score_jobs(jobs: list[Job], limit: int | None = None) -> list[dict]:
                 "url": job.url,
                 "source": job.source,
                 "description": job.description,
+                "location": job.location,
                 **result,
             })
     return sorted(results, key=lambda x: x.get("score", 0), reverse=True)
