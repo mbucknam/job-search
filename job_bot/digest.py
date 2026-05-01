@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -71,22 +72,15 @@ def send_slack(jobs: list[dict]) -> bool:
     return False
 
 
-def send_ntfy(jobs: list[dict]) -> bool:
-    if not NTFY_TOPIC or not jobs:
-        return False
-
-    lines = []
-    for job in jobs:
-        score = job.get("score", 0)
-        lines.append(f"[{score}/10] {job['title']} @ {job['company']}")
-        lines.append(job["url"])
-        summary = job.get("summary", "")
-        if summary:
-            lines.append(summary)
-        lines.append("")
-
-    body = "\n".join(lines).strip().encode()
-    title = f"Job Digest - {len(jobs)} match{'es' if len(jobs) != 1 else ''}"
+def _send_ntfy_one(job: dict) -> bool:
+    score = job.get("score", 0)
+    summary = job.get("summary", "")
+    flags = job.get("red_flags", "") or ""
+    body_lines = [summary]
+    if flags and flags.lower() != "none":
+        body_lines.append(f"Flags: {flags[:120]}")
+    body = "\n".join(body_lines).strip().encode()
+    title = f"[{score}/10] {job['title']} @ {job['company']}"
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=body,
@@ -94,7 +88,7 @@ def send_ntfy(jobs: list[dict]) -> bool:
             "Title": title,
             "Priority": "default",
             "Tags": "briefcase",
-            "Click": "https://claude.ai",
+            "Click": job.get("url", "https://claude.ai"),
         },
         method="POST",
     )
@@ -102,10 +96,27 @@ def send_ntfy(jobs: list[dict]) -> bool:
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status == 200
     except urllib.error.HTTPError as e:
-        print(f"[ntfy] HTTP {e.code}: {e.read().decode()[:200]}", file=sys.stderr)
+        print(f"[ntfy] HTTP {e.code} for {job['title']}: {e.read().decode()[:200]}", file=sys.stderr)
     except Exception as e:
         print(f"[ntfy] {e}", file=sys.stderr)
     return False
+
+
+def send_ntfy(jobs: list[dict]) -> bool:
+    if not NTFY_TOPIC or not jobs:
+        return False
+
+    sent = 0
+    for i, job in enumerate(jobs):
+        if i > 0:
+            time.sleep(2)
+        if _send_ntfy_one(job):
+            sent += 1
+        else:
+            print(f"[ntfy] Failed to send notification for {job['title']}", file=sys.stderr)
+
+    print(f"[ntfy] Sent {sent}/{len(jobs)} notifications")
+    return sent > 0
 
 
 def print_digest(jobs: list[dict]) -> None:
