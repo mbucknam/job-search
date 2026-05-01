@@ -90,6 +90,8 @@ GREENHOUSE_COMPANIES = [
     "fastly",          # 65 jobs
     "dbtlabsinc",      # 47 jobs
     "netlify",         # 2 jobs
+    "coreweave",       # 249 jobs
+    "vercel",          # 86 jobs
 ]
 
 # Lever: api.lever.co/v0/postings/{slug}
