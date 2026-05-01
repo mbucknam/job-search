@@ -33,6 +33,9 @@ Runs as both a local stdio MCP server (Claude Code) and a remote HTTP server (cl
 - [ ] Version history for drafts — track which draft was sent, diff against revised versions
 - [ ] docx export — generate formatted Word document from markdown draft
 
+#### Scoring & Discovery
+- [ ] Company follow-through — after scoring, if a company has a high-scoring job with a location red flag, surface all other title-filtered jobs from that company even if they scored below threshold. "You almost matched here, here are their other openings." Post-scoring pass, no new scraping needed.
+
 #### Job Ingestion
 - [x] Job Bot — `job_bot/` module: daily scraper for Greenhouse + Lever + RemoteOK + WeWorkRemotely, scores via Claude Haiku, auto-tracks matches into pipeline, delivers ntfy digest with tap-to-open CA; runs as systemd timer on GCE VM
   - Greenhouse: `boards-api.greenhouse.io/v1/boards/{slug}/jobs` — 17 verified companies in config
