@@ -31,7 +31,7 @@ Scale / accomplishments:
 Targeting: Senior / Staff / Lead — DevOps, Platform Engineering, SRE, Infrastructure
 Prefers: Remote-first, GCP shops
 Will consider: AWS/Azure if strong remote culture; any company size or funding stage
-Must have: remote option (full-remote preferred)
+Must have: fully remote — hybrid, in-office, or "remote with occasional travel" are disqualifying
 Hard pass: defense, government, military contractors
 Comp floor: see profile.txt
 Location bonus: South Carolina (but not required)
