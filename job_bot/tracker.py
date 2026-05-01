@@ -56,18 +56,9 @@ def track_matches(jobs: list[dict]) -> int:
             for job in jobs:
                 url = job.get("url", "")
                 if url:
-                    cur.execute("SELECT id, salary_range FROM job_applications WHERE url = %s", (url,))
-                    existing = cur.fetchone()
-                    if existing:
-                        salary = job.get("salary_range") or None
-                        if salary and not existing[1]:
-                            cur.execute(
-                                "UPDATE job_applications SET salary_range = %s, updated_at = now() WHERE id = %s",
-                                (salary, existing[0]),
-                            )
-                            print(f"[tracker] Updated salary for existing: {job['title']} @ {job['company']} → {salary}")
-                        else:
-                            print(f"[tracker] Already tracked, skipping: {job['title']} @ {job['company']}")
+                    cur.execute("SELECT id FROM job_applications WHERE url = %s", (url,))
+                    if cur.fetchone():
+                        print(f"[tracker] Already tracked, skipping: {job['title']} @ {job['company']}")
                         skipped += 1
                         continue
 
