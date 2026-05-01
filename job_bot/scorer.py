@@ -40,7 +40,8 @@ Return ONLY valid JSON (no markdown, no explanation):
   "score": <integer 1-10>,
   "summary": "<2-3 sentence match summary>",
   "skills": ["<matching skill>", ...],
-  "red_flags": "<concerns or None>"
+  "red_flags": "<concerns or None>",
+  "salary_range": "<e.g. '$150k-$180k' if explicitly stated in the posting, otherwise null>"
 }}"""
 
     payload = json.dumps({

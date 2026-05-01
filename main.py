@@ -116,6 +116,7 @@ def ensure_schema():
             cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS user_id text")
             cur.execute("CREATE INDEX IF NOT EXISTS idx_job_applications_user_id ON job_applications (user_id)")
             cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS analysis text")
+            cur.execute("ALTER TABLE job_applications ADD COLUMN IF NOT EXISTS salary_range text")
         conn.commit()
 
 
@@ -579,9 +580,10 @@ def update_job(
     status: str = "",
     notes: str = "",
     job_description: str = "",
+    salary_range: str = "",
     ctx=None,
 ) -> str:
-    """Update a job application's status, notes, or job description.
+    """Update a job application's status, notes, job description, or salary range.
 
     Valid statuses: researching, applied, screening, interview, offer, rejected, withdrawn.
 
@@ -590,8 +592,9 @@ def update_job(
         status: New status (leave empty to keep current).
         notes: Updated notes (leave empty to keep current).
         job_description: Updated job description text (leave empty to keep current).
+        salary_range: Salary range (e.g. "$180k-$220k") — fill in from posting or after a screen.
     """
-    if not any([status, notes, job_description]):
+    if not any([status, notes, job_description, salary_range]):
         return "Nothing to update — provide at least one of: status, notes, job_description."
 
     user_id = _get_user_id(ctx)
@@ -611,6 +614,9 @@ def update_job(
     if job_description:
         sets.append("job_description = %s")
         params.append(job_description)
+    if salary_range:
+        sets.append("salary_range = %s")
+        params.append(salary_range)
     params.append(job_id)
 
     with get_conn() as conn:
@@ -718,14 +724,14 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                 if user_id:
                     params.append(user_id)
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
                     f"FROM job_applications WHERE status = %s{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
             else:
                 params = [user_id] if user_id else []
                 cur.execute(
-                    f"SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
+                    f"SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
                     f"FROM job_applications WHERE 1=1{uid_clause} ORDER BY updated_at DESC",
                     params,
                 )
@@ -750,12 +756,13 @@ def job_pipeline(status: str = "", ctx=None) -> str:
                     if last["notes"]:
                         last_str += f" — {last['notes'][:80]}"
                 url_str = f" ({job['url']})" if job["url"] else ""
+                salary_str = f"\n    Salary: {job['salary_range']}" if job["salary_range"] else ""
                 notes_str = f"\n    Notes: {job['notes'][:100]}" if job["notes"] else ""
                 analysis_str = f"\n\n{job['analysis']}" if job["analysis"] else ""
                 updated = job["updated_at"].strftime("%Y-%m-%d")
                 lines.append(
                     f"**[{job['status'].upper()}] id={job['id']} — {job['role']} @ {job['company']}**{url_str}"
-                    f"\n    Updated: {updated}{last_str}{notes_str}{analysis_str}"
+                    f"\n    Updated: {updated}{last_str}{salary_str}{notes_str}{analysis_str}"
                 )
 
     return "\n\n".join(lines)
@@ -777,7 +784,7 @@ def get_job(job_ref: str, ctx=None) -> str:
     with get_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
-                "SELECT id, company, role, status, url, notes, analysis, created_at, updated_at "
+                "SELECT id, company, role, status, url, notes, analysis, salary_range, created_at, updated_at "
                 "FROM job_applications WHERE id = %s",
                 (job_id,),
             )
@@ -793,13 +800,14 @@ def get_job(job_ref: str, ctx=None) -> str:
             interactions = cur.fetchall()
 
     url_line = f"\n**URL:** {job['url']}" if job["url"] else ""
+    salary_line = f"\n**Salary:** {job['salary_range']}" if job["salary_range"] else "\n**Salary:** not posted"
     notes_line = f"\n**Notes:** {job['notes']}" if job["notes"] else ""
     analysis_section = f"\n\n{job['analysis']}" if job["analysis"] else ""
 
     header = (
         f"## {job['role']} @ {job['company']}"
         f"\n**Status:** {job['status'].upper()}  |  id={job['id']}  |  Added: {job['created_at'].strftime('%Y-%m-%d')}"
-        f"{url_line}{notes_line}"
+        f"{url_line}{salary_line}{notes_line}"
     )
 
     if interactions:
