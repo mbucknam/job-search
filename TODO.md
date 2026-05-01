@@ -34,11 +34,13 @@ Runs as both a local stdio MCP server (Claude Code) and a remote HTTP server (cl
 - [ ] docx export — generate formatted Word document from markdown draft
 
 #### Job Ingestion
-- [x] Job Bot — `job_bot/` module: daily scraper for Greenhouse + Lever + RemoteOK + WeWorkRemotely, scores via Claude Haiku, delivers digest to Slack; runs as GitLab CI scheduled pipeline
+- [x] Job Bot — `job_bot/` module: daily scraper for Greenhouse + Lever + RemoteOK + WeWorkRemotely, scores via Claude Haiku, auto-tracks matches into pipeline, delivers ntfy digest with tap-to-open CA; runs as systemd timer on GCE VM
   - Greenhouse: `boards-api.greenhouse.io/v1/boards/{slug}/jobs` — 17 verified companies in config
   - Lever: `api.lever.co/v0/postings/{slug}` — needs slug verification (Ashby requires auth, excluded)
   - RSS: RemoteOK + WeWorkRemotely DevOps/SRE feed
-  - Dedup via `.seen_urls.json` cached across CI runs
+  - Title pre-filter reduces ~2000 jobs to ~55 before hitting Claude API
+  - Dedup via `.seen_urls.json` on VM + URL check in DB (tracker.py)
+  - systemd timer fires daily at 08:00 UTC; `Persistent=true` catches missed runs
 - [ ] ATS auto-fetch in `track_job` — given a job posting URL, auto-pull the JD so you don't have to paste it manually
   - Greenhouse: `boards-api.greenhouse.io/v1/boards/{company}/jobs/{job_id}` — parse slug + id from URL
   - Lever: `api.lever.co/v0/postings/{company}/{job_id}`

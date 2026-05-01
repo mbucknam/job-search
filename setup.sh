@@ -11,7 +11,8 @@ python3 -m venv venv
 venv/bin/pip install -e .
 
 # Install job-bot systemd timer (always — runs daily on the VM)
-SERVICE_USER="${SUDO_USER:-$USER}"
+# Job-bot runs as the owner of the working directory, not the sudo-invoking user.
+BOT_SERVICE_USER=$(stat -c '%U' "$(pwd)")
 BOT_SERVICE=/etc/systemd/system/job-bot.service
 BOT_TIMER=/etc/systemd/system/job-bot.timer
 
@@ -23,7 +24,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=${SERVICE_USER}
+User=${BOT_SERVICE_USER}
 WorkingDirectory=$(pwd)
 EnvironmentFile=$(pwd)/.env
 ExecStart=$(pwd)/venv/bin/python -m job_bot.run

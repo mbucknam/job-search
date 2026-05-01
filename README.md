@@ -19,8 +19,10 @@ Track job applications, log every interaction, and draft tailored cover letters 
 - **Application pipeline** — track companies, roles, URLs, and status through the full cycle (researching → applied → screening → interview → offer)
 - **Interaction log** — record every phone screen, interview, and follow-up with notes and contact names
 - **Follow-up alerts** — surface active applications that haven't had contact in N days
+- **Fit analysis** — Claude Sonnet assessment of stack alignment, seniority match, and red flags; auto-runs on `track_job` when a JD is provided, stored in the pipeline alongside each application
 - **Cover letter drafting** — pulls relevant background stories from [retavyn](../retavyn) memory and uses Claude Sonnet to write a tailored letter matched to the job description
 - **Resume content drafting** — semantic search over your retavyn memory produces a tailored summary and prioritized bullet points for any role
+- **Job bot** — daily scraper across 17 Greenhouse companies + Lever + RemoteOK + WeWorkRemotely RSS; title pre-filter, Claude Haiku scoring, two-layer dedup, auto-tracks matches into your pipeline, ntfy digest with tap-to-open Claude
 - **Shared database** — lives alongside retavyn in the same PostgreSQL instance; no separate DB setup needed if retavyn is already running
 
 ---
@@ -34,6 +36,7 @@ Track job applications, log every interaction, and draft tailored cover letters 
 | `log_interaction` | Record a phone screen, interview, follow-up, offer, or rejection |
 | `job_pipeline` | View all applications, optionally filtered by status |
 | `job_followup_needed` | List active applications overdue for contact |
+| `analyze_job` | Run a fit assessment on any tracked job — stack alignment, seniority, red flags, verdict |
 | `draft_cover_letter` | Draft a tailored cover letter from a job ID, company name, or pasted JD |
 | `draft_resume` | Draft tailored resume content prioritized for a specific role |
 
@@ -275,6 +278,67 @@ researching → applied → screening → interview → offer
 
 ---
 
+## Job bot
+
+The job bot runs daily, finds new postings across configured sources, scores them against your profile, and drops the matches directly into your pipeline — before you've opened Claude.
+
+```
+scrape (1,997 jobs)
+  → title filter (~55 candidates)
+    → Claude Haiku scoring
+      → threshold filter (score ≥ 7/10)
+        → URL dedup (file cache + DB check)
+          → track_job + ntfy digest
+```
+
+**Sources:**
+- **Greenhouse** — 17 companies configured (`cloudflare`, `datadog`, `elastic`, `gitlab`, `grafanalabs`, and others); fetches full job content via `boards-api.greenhouse.io`
+- **Lever** — configured via `LEVER_COMPANIES` in `config.py`; slugs must be verified against the live API before adding
+- **RemoteOK** — filtered to DevOps/SRE/infrastructure/platform/cloud/kubernetes/terraform tags
+- **WeWorkRemotely** — DevOps & SysAdmin RSS feed
+
+**How scoring works:**
+
+A title pre-filter eliminates ~96% of postings before any API call — only roles with titles matching `devops`, `sre`, `platform engineer`, `site reliability`, `infrastructure engineer`, and related terms are scored. This keeps API costs low and run time under two minutes.
+
+Surviving jobs are scored 1–10 by Claude Haiku against a profile in `job_bot/config.py`. Jobs at or above `SCORE_THRESHOLD` (default: 7) are checked against two dedup layers — the `.seen_urls.json` file (prevents re-scoring across runs) and the `job_applications` table (prevents re-tracking already-known roles). New matches are inserted with the Haiku scoring output stored as the `analysis` field, so `job_pipeline` shows the assessment immediately.
+
+**Delivery:**
+
+An ntfy notification is sent after each run. The `Click` header points to `https://claude.ai` — tapping the notification on mobile opens Claude directly. From there, `job_pipeline()` shows the new matches with scores and assessments already populated.
+
+**Running locally:**
+
+```bash
+set -a && source .env && set +a
+python -m job_bot.run          # full run
+python -m job_bot.run --limit 5  # cap API calls for testing
+```
+
+**On the VM:**
+
+`setup.sh` installs a systemd timer that fires daily at 08:00 UTC. `Persistent=true` ensures a run is caught up if the VM was offline.
+
+```bash
+# Manual trigger
+sudo systemctl start job-bot
+
+# Watch live
+sudo journalctl -u job-bot -f
+
+# Add companies
+# Edit job_bot/config.py → GREENHOUSE_COMPANIES or LEVER_COMPANIES, then redeploy
+```
+
+**Required env vars for the bot:**
+
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude Haiku scoring |
+| `NTFY_TOPIC` | ntfy.sh topic for digest delivery |
+
+---
+
 ## How it works
 
 Each job application lives in `job_applications`. Interactions (calls, interviews, emails) are logged in `job_interactions` as a timeline attached to each application.
@@ -320,6 +384,14 @@ Rather than managing its own user credentials, job-search reads from retavyn's `
 ### Conversational interface, no web UI
 
 A Kanban board or pipeline view would look polished. But the entire interaction model is conversational — you tell Claude what happened, Claude calls the tools. A frontend would duplicate that interface for a dataset that might have 20 jobs at most. `job_pipeline()` gets you the same information in one call. This tradeoff would look different if the pipeline were larger or needed to be shared with someone who isn't using Claude.
+
+---
+
+### Job bot runs on the VM, not in CI
+
+The job bot was initially wired to a GitLab CI scheduled pipeline. CI runners are the natural home for scheduled jobs — but this one connects to PostgreSQL to insert tracked applications, and the database only listens on localhost. Exposing the DB port over the public internet to satisfy a CI runner adds attack surface for a job that needs nothing from the CI environment except Python and network access.
+
+The VM already has everything: the repo, the venv, the `.env`, and direct DB access. A systemd timer with `Persistent=true` gives the same scheduling semantics as CI with no networking tradeoffs and cleaner logs via `journalctl`.
 
 ---
 
@@ -432,7 +504,8 @@ Then add a Cloudflare tunnel route (`mcp-jobs.retavyn.com → http://localhost:8
 | `EMBEDDING_PROVIDER` | — | `openai` or `cohere` — enables semantic recall in cover letters |
 | `OPENAI_API_KEY` | — | Required if `EMBEDDING_PROVIDER=openai` |
 | `COHERE_API_KEY` | — | Required if `EMBEDDING_PROVIDER=cohere` |
-| `ANTHROPIC_API_KEY` | — | Required for `draft_cover_letter` and `draft_resume` |
+| `ANTHROPIC_API_KEY` | — | Required for `draft_cover_letter`, `draft_resume`, and job bot scoring |
+| `NTFY_TOPIC` | — | ntfy.sh topic for job bot digest notifications |
 | `JOB_SEARCH_TRANSPORT` | `stdio` | `streamable-http` to enable HTTP server mode |
 | `JOB_SEARCH_PORT` | `8766` | Port for HTTP mode |
 | `JOB_SEARCH_ISSUER` | `https://mcp-jobs.retavyn.com` | OAuth issuer URL |
