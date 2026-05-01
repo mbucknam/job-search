@@ -66,34 +66,79 @@ SCORE_THRESHOLD = 7  # minimum score (1-10) to include in digest
 # Greenhouse: boards-api.greenhouse.io/v1/boards/{slug}/jobs
 # All slugs below verified against live API.
 GREENHOUSE_COMPANIES = [
-    "cloudflare",      # 447 jobs
-    "datadog",         # 428 jobs
-    "elastic",         # 192 jobs
-    "gitlab",          # 200 jobs
-    "newrelic",        # 72 jobs
-    "grafanalabs",     # 151 jobs
-    "fivetran",        # 173 jobs
-    "pagerduty",       # 49 jobs
-    "launchdarkly",    # 46 jobs
-    "amplitude",       # 59 jobs
-    "mixpanel",        # 51 jobs
-    "cockroachlabs",   # 30 jobs
-    "honeycomb",       # 10 jobs
-    "planetscale",     # 6 jobs
-    "dagsterlabs",     # 4 jobs
-    "circleci",        # 13 jobs
-    "temporal",        # (variable)
-    "mongodb",         # 427 jobs
-    "stripe",          # 493 jobs
-    "brex",            # 227 jobs
-    "twilio",          # 148 jobs
-    "airtable",        # 33 jobs
-    "tailscale",       # 46 jobs
-    "fastly",          # 65 jobs
-    "dbtlabsinc",      # 47 jobs
-    "netlify",         # 2 jobs
-    "coreweave",       # 249 jobs
-    "vercel",          # 86 jobs
+    # --- DevOps / CI-CD / observability tooling ---
+    "cloudflare",      # CDN / network infra
+    "datadog",         # observability
+    "elastic",         # search / observability
+    "grafanalabs",     # observability
+    "newrelic",        # observability
+    "honeycomb",       # observability
+    "sumologic",       # cloud SIEM / observability
+    "cribl",           # observability pipeline / log routing
+    "axiom",           # log analytics
+    "pagerduty",       # incident management
+    "circleci",        # CI/CD
+    "buildkite",       # CI/CD
+    "jfrog",           # artifact registry / DevOps toolchain
+    "launchdarkly",    # feature flags
+    "temporal",        # workflow orchestration
+    "dagsterlabs",     # data orchestration
+    "dbtlabsinc",      # data transformation
+
+    # --- Cloud infra / Kubernetes / security ---
+    "tailscale",       # zero-trust networking
+    "chainguard",      # supply chain security / k8s
+    "upbound",         # Crossplane / k8s infra
+    "coreweave",       # GPU cloud
+    "fastly",          # edge cloud
+
+    # --- Databases / data platform ---
+    "cockroachlabs",   # distributed SQL
+    "mongodb",         # document database
+    "planetscale",     # serverless MySQL
+    "databricks",      # data / AI platform
+    "clickhouse",      # OLAP database
+    "starburst",       # distributed SQL / Trino
+    "redpandadata",    # Kafka-compatible streaming
+
+    # --- Developer tools / SaaS platforms ---
+    "gitlab",          # DevSecOps platform
+    "fivetran",        # data integration
+    "postman",         # API platform
+    "figma",           # design platform (strong SRE org)
+    "mattermost",      # self-hosted collaboration
+    "netlify",         # web platform
+    "vercel",          # web platform
+    "airtable",        # low-code platform
+
+    # --- Large tech with strong SRE orgs ---
+    "airbnb",          # marketplace
+    "lyft",            # rideshare
+    "reddit",          # social platform
+    "discord",         # communications
+    "dropbox",         # cloud storage
+    "coinbase",        # crypto exchange
+    "robinhood",       # fintech / trading
+    "instacart",       # grocery delivery
+    "samsara",         # IoT fleet management
+    "duolingo",        # edtech
+
+    # --- Identity / security ---
+    "okta",            # identity platform
+    "orca",            # cloud security
+
+    # --- Fintech ---
+    "stripe",          # payments
+    "brex",            # corporate cards
+    "twilio",          # communications API
+    "amplitude",       # product analytics
+    "mixpanel",        # product analytics
+    "chime",           # neobank
+    "marqeta",         # card issuing platform
+
+    # --- AI / ML infra ---
+    "anthropic",       # AI lab
+    "scaleai",         # AI data platform
 ]
 
 # Lever: api.lever.co/v0/postings/{slug}
