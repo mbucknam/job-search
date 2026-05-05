@@ -45,6 +45,12 @@ TITLE_KEYWORDS = [
     "cloud engineer", "cloud ops",
     "reliability engineer",
     "ops engineer", "operations engineer",
+    "staff engineer",
+    "principal engineer",
+    "systems engineer",
+    "kubernetes engineer",
+    "terraform",
+    "architect",
 ]
 
 AUTO_DISQUALIFY = [
@@ -139,6 +145,66 @@ GREENHOUSE_COMPANIES = [
     # --- AI / ML infra ---
     "anthropic",       # AI lab
     "scaleai",         # AI data platform
+
+    # --- Discovered via discover_companies.py ---
+    "sourcegraph91",   # Sourcegraph — dev tools
+    "kentik",          # network observability
+    "togetherai",      # AI infra / inference
+    "soloioinc",       # Solo.io — service mesh / Envoy
+    "materialize",     # streaming SQL / real-time data
+    "imply",           # Imply — Druid / real-time analytics
+    "cortex",          # internal developer portal
+    "gusto",           # HR / payroll platform
+
+    # --- Discovered via discover_cncf.py ---
+    "apollo",          # Apollo — GraphQL platform
+    "blackduck",       # Black Duck — software supply chain security
+    "fossainc",        # FOSSA — open source license compliance
+    "nirmata",         # Nirmata — Kubernetes policy management
+    "tenableinc",      # Tenable — cloud security (Terrascan)
+    "tigera",          # Tigera — Calico / network security
+    "commvault",       # Commvault — data protection
+    "purestorage",     # Pure Storage — cloud storage
+    "aviatrix",        # Aviatrix — cloud networking
+    "katalyst",        # Katalyst — resource management
+    "ngrokinc",        # ngrok — ingress / tunneling
+    "edb",             # EDB — Enterprise PostgreSQL
+    "intersystems",    # InterSystems — data platform
+    "neo4j",           # Neo4j — graph database
+    "singlestore",     # SingleStore — real-time SQL
+    "yugabyte",        # YugabyteDB — distributed SQL
+    "beam",            # Beam — infrastructure platform
+    "gradle",          # Gradle / Develocity — build tooling
+    "akuity",          # Akuity — Argo CD platform
+    "harnessinc",      # Harness — CI/CD platform
+    "liquibase",       # Liquibase — database change management
+    "jetbrains",       # JetBrains — developer tools
+    "accordion",       # Accordion — financial ops
+    "canonical",       # Canonical — Ubuntu / Charmed K8s
+    "controlplane",    # Control Plane — managed Kubernetes
+    "toast",           # Toast — restaurant tech platform
+    "platformsh",      # Platform.sh — PaaS
+    "encore",          # Encore — backend framework
+    "pubnub",          # PubNub — realtime messaging
+    "gremlin",         # Gremlin — chaos engineering
+    "catchpoint",      # Catchpoint — network observability
+    "lightrun",        # Lightrun — runtime debugging
+    "embrace",         # Embrace — mobile observability
+    "logicmonitor",    # LogicMonitor — infrastructure monitoring
+    "m3",              # M3 — metrics platform
+    "radar",           # Radar — location / geofencing
+    "stacklok",        # Stacklok — supply chain security
+
+    # --- Discovered via discover_vc.py (Bessemer) ---
+    "dashlane",        # Dashlane — password manager / secrets
+    "sisense",         # Sisense — embedded analytics platform
+    "voxel51",         # Voxel51 — AI/ML data platform
+    "virtru",          # Virtru — data security / encryption
+    "betterment",      # Betterment — fintech / wealth management
+    "pinterest",       # Pinterest — large-scale image infra
+    "yotpo",           # Yotpo — e-commerce marketing platform
+    "verisign",        # VeriSign — internet infrastructure / DNS
+    "scopely",         # Scopely — mobile gaming platform
 ]
 
 # Lever: api.lever.co/v0/postings/{slug}
@@ -149,8 +215,68 @@ LEVER_COMPANIES: list[str] = [
     "plaid",      # fintech infrastructure
     "metabase",   # open-source BI
     "neon",       # serverless Postgres
+    "sysdig",     # cloud security / Falco
+    # --- Discovered via discover_cncf.py ---
+    "perforce",   # Perforce / Puppet — config management
+    "kraken",     # Kraken — crypto exchange
+    "sonatype",   # Sonatype — software supply chain
+    "stackhawk",  # StackHawk — DAST security
+    "alluxio",    # Alluxio — distributed storage
+    "scality",    # Scality — object storage
+    "atlassian",  # Atlassian — Bamboo / Jira
+    "octopus",    # Octopus Deploy — deployment automation
+    "tekton",     # Tekton — CI/CD pipelines
+    "scaleway",   # Scaleway — European cloud
+    "devcycle",   # DevCycle — feature flags
+    "graylog",    # Graylog — log management
+    "logz",       # Logz.io — observability
+    # --- Discovered via discover_yc.py ---
+    "tryriot",    # Riot — employee security awareness
+    # --- Discovered via discover_vc.py (Bessemer) ---
+    "cloudinary", # Cloudinary — image/video CDN and transformation
 ]
 
-# Ashby: API requires authentication — not usable for public scraping.
-# Left empty intentionally.
-ASHBY_COMPANIES: list[str] = []
+# Ashby: posting-public API is unauthenticated. Slugs verified via discover_companies.py.
+ASHBY_COMPANIES: list[str] = [
+    "coder",             # Coder — remote dev environments
+    "drata",             # compliance automation
+    "sentry",            # error monitoring
+    "chronospherejobs",  # Chronosphere — observability
+    "astronomer",        # Airflow / data orchestration
+    "prefect",           # workflow orchestration
+    "airbyte",           # data integration / ELT
+    "montecarlodata",    # data observability
+    "anyscale",          # Ray / ML compute platform
+    "pinecone",          # vector database
+    "cohere",            # enterprise AI / LLMs
+    "render",            # cloud hosting platform
+    "kong",              # API gateway
+    "supabase",          # open-source Firebase / Postgres
+    "opslevel",          # internal developer portal
+    "ramp",              # corporate finance platform
+    "linear",            # issue tracking / project management
+    "notion",            # productivity / docs
+    "1password",         # secrets / password management
+    # --- Discovered via discover_yc.py ---
+    "inkeep",            # Inkeep — AI search for developer docs
+    "mach9",             # Mach9 — infrastructure mapping AI
+
+    # --- Discovered via discover_vc.py (Bessemer) ---
+    "coactive",          # Coactive AI — unstructured data platform
+    "relevanceai",       # Relevance AI — AI agent platform
+    "eye-security",      # Eye Security — managed security
+    "databook",          # Databook — AI revenue intelligence
+    "eliseai",           # EliseAI — AI for real estate
+
+    # --- Discovered via discover_cncf.py ---
+    "goteleport",        # Teleport — infrastructure access
+    "superplane",        # SuperPlane — K8s cost optimization
+    "percona",           # Percona — open source databases
+    "authzed",           # SpiceDB / AuthZed — permissions
+    "vultr",             # Vultr — cloud VPS / Kubernetes
+    "cloudzero",         # CloudZero — FinOps / cloud cost
+    "dash0",             # Dash0 — OpenTelemetry observability
+    "influxdata",        # InfluxData — time series DB
+    "openobserve-careers", # OpenObserve — log / metrics / traces
+    "e2b",               # e2b — developer sandboxes
+]

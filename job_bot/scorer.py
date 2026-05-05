@@ -81,8 +81,8 @@ def score_jobs(jobs: list[Job], limit: int | None = None) -> list[dict]:
     if not ANTHROPIC_API_KEY:
         print("ERROR: ANTHROPIC_API_KEY not set — all scoring will fail", file=sys.stderr)
 
-    candidates = [j for j in jobs if not _is_disqualified(j) and _title_matches(j)]
-    print(f"{len(candidates)} jobs pass title filter (from {len(jobs)} new)")
+    candidates = [j for j in jobs if not _is_disqualified(j)]
+    print(f"{len(candidates)} jobs pass disqualify filter (from {len(jobs)} new)")
 
     if limit is not None:
         candidates = candidates[:limit]
