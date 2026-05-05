@@ -106,6 +106,8 @@ def score_jobs(jobs: list[Job], limit: int | None = None) -> list[dict]:
     for job in candidates:
         result = _score_job(job)
         score = result.get("score", 0)
+        flag = "✓" if score >= SCORE_THRESHOLD else "✗"
+        print(f"  {flag} [{score}/10] {job.title} @ {job.company}")
         if score >= SCORE_THRESHOLD:
             results.append({
                 "title": job.title,
