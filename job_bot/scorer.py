@@ -3,9 +3,16 @@
 import json
 import os
 import re
+import signal
 import sys
 import urllib.error
 import urllib.request
+
+_API_TIMEOUT = 45  # hard wall-clock timeout per Anthropic call
+
+
+def _timeout_handler(signum, frame):
+    raise TimeoutError("Anthropic API call timed out")
 
 from .config import AUTO_DISQUALIFY, PROFILE, SCORE_THRESHOLD, TITLE_KEYWORDS
 from .scraper import Job
@@ -60,6 +67,8 @@ Return ONLY valid JSON (no markdown, no explanation):
             "content-type": "application/json",
         },
     )
+    old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
+    signal.alarm(_API_TIMEOUT)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             text = json.load(resp)["content"][0]["text"]
@@ -67,12 +76,17 @@ Return ONLY valid JSON (no markdown, no explanation):
         if match:
             return json.loads(match.group())
         print(f"  [score] Unexpected response for {job.title} @ {job.company}: {text[:200]}", file=sys.stderr)
+    except TimeoutError:
+        print(f"  [score] Timeout ({_API_TIMEOUT}s) scoring {job.title} @ {job.company}", file=sys.stderr)
     except urllib.error.HTTPError as e:
         print(f"  [score] HTTP {e.code} scoring {job.title} @ {job.company}: {e.read().decode()[:200]}", file=sys.stderr)
     except urllib.error.URLError as e:
         print(f"  [score] Network error scoring {job.title} @ {job.company}: {e.reason}", file=sys.stderr)
     except Exception as e:
         print(f"  [score] Failed to score {job.title} @ {job.company}: {e}", file=sys.stderr)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)
     return {"score": 0, "summary": "Scoring failed.", "skills": [], "red_flags": "Error"}
 
 
