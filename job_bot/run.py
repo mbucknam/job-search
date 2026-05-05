@@ -6,7 +6,7 @@ import json
 import os
 import sys
 
-from .config import ASHBY_COMPANIES, GREENHOUSE_COMPANIES, LEVER_COMPANIES
+from .config import ASHBY_COMPANIES, GREENHOUSE_COMPANIES, LEVER_COMPANIES, SCORE_LIMIT
 from .digest import print_digest, send_ntfy, send_slack
 from .scraper import scrape_all
 from .scorer import score_jobs
@@ -58,7 +58,7 @@ def main() -> None:
         return
 
     print(f"Scoring new jobs via Claude Haiku...")
-    matches = score_jobs(new_jobs, limit=args.limit)
+    matches = score_jobs(new_jobs, limit=args.limit if args.limit is not None else SCORE_LIMIT)
     print(f"{len(matches)} jobs scored at threshold or above")
 
     print_digest(matches)

@@ -68,6 +68,7 @@ PREFER_KEYWORDS = [
 ]
 
 SCORE_THRESHOLD = 7  # minimum score (1-10) to include in digest
+SCORE_LIMIT = 100    # max jobs scored per run — prevents cold-cache spikes after company list expansions
 
 # Greenhouse: boards-api.greenhouse.io/v1/boards/{slug}/jobs
 # All slugs below verified against live API.
