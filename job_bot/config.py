@@ -29,8 +29,8 @@ Scale / accomplishments:
 - SMTP takeover remediation
 
 Targeting: Senior / Staff / Lead — DevOps, Platform Engineering, SRE, Infrastructure
-Prefers: Remote-first, GCP shops
-Will consider: AWS/Azure if strong remote culture; any company size or funding stage
+Prefers: Remote-first; AWS/Azure/multi-cloud environments are a mild positive (career diversification opportunity)
+GCP note: GCP is the candidate's primary strength and differentiator — score it as a skill asset, NOT as a company preference. A non-GCP shop is neutral or positive, never a flag.
 Must have: fully remote — hybrid, in-office, or "remote with occasional travel" are disqualifying
 Hard pass: defense, government, military contractors
 Comp floor: see profile.txt
