@@ -14,7 +14,7 @@ _API_TIMEOUT = 45  # hard wall-clock timeout per Anthropic call
 def _timeout_handler(signum, frame):
     raise TimeoutError("Anthropic API call timed out")
 
-from .config import AUTO_DISQUALIFY, PROFILE, SCORE_THRESHOLD, TITLE_KEYWORDS
+from .config import AUTO_DISQUALIFY, PROFILE, SCORE_THRESHOLD, TITLE_EXCLUDE_KEYWORDS, TITLE_KEYWORDS
 from .scraper import Job
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -25,9 +25,11 @@ def _is_disqualified(job: Job) -> bool:
     return any(kw in text for kw in AUTO_DISQUALIFY)
 
 
-def _title_matches(job: Job) -> bool:
-    title = job.title.lower()
-    return any(kw in title for kw in TITLE_KEYWORDS)
+def _title_matches(title: str) -> bool:
+    t = title.lower()
+    if any(kw in t for kw in TITLE_EXCLUDE_KEYWORDS):
+        return False
+    return any(kw in t for kw in TITLE_KEYWORDS)
 
 
 def _score_job(job: Job) -> dict:
@@ -95,8 +97,8 @@ def score_jobs(jobs: list[Job], limit: int | None = None) -> list[dict]:
     if not ANTHROPIC_API_KEY:
         print("ERROR: ANTHROPIC_API_KEY not set — all scoring will fail", file=sys.stderr)
 
-    candidates = [j for j in jobs if not _is_disqualified(j)]
-    print(f"{len(candidates)} jobs pass disqualify filter (from {len(jobs)} new)")
+    candidates = [j for j in jobs if _title_matches(j.title) and not _is_disqualified(j)]
+    print(f"{len(candidates)} jobs pass title+disqualify filter (from {len(jobs)} new)")
 
     if limit is not None:
         candidates = candidates[:limit]

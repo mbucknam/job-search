@@ -45,6 +45,16 @@ Runs as both a local stdio MCP server (Claude Code) and a remote HTTP server (cl
   - Dedup via `.seen_urls.json` on VM + URL check in DB (tracker.py)
   - systemd timer fires daily at 08:00 UTC; `Persistent=true` catches missed runs
 - [ ] Expand Greenhouse company list — find a curated GitHub list of remote-first tech companies on Greenhouse, filter to SRE/Platform-hiring profiles, add verified slugs to config
+
+#### Company List Seeding (discovery pipeline)
+- [x] ATS auto-discovery — `job_bot/discover.py` + `discover_companies.py`: given (company, domain), scrapes career page HTML for ATS embed URLs, falls back to slug-guess + API verification. Outputs formatted config.py additions.
+- [x] Ashby support — `posting-public/jobPostings/{slug}` is unauthenticated; 19 slugs verified and added to `ASHBY_COMPANIES`
+- [x] First seed run — 52 companies probed, 28 discovered (8 Greenhouse, 1 Lever, 19 Ashby); results in `personal/discovery_results.txt`
+- [x] CNCF landscape — parse `landscape.yml` from cncf/landscape, filter to infra/DevOps categories, skip foundation-owned projects, feed into discover_companies.py
+- [ ] VC portfolio pages — Battery Ventures, a16z, Redpoint, Lightspeed, Bessemer, Emergence Capital; scrape portfolio pages for company name + domain
+- [ ] Y Combinator directory — `ycombinator.com/companies`, filter by B2B SaaS / developer tools / infrastructure
+- [ ] Greenhouse index — scrape `boards.greenhouse.io` company listing for companies actively posting jobs right now
+- [ ] Lever index — scrape `jobs.lever.co` company listing similarly
 - [ ] ATS auto-fetch in `track_job` — given a job posting URL, auto-pull the JD so you don't have to paste it manually
   - Greenhouse: `boards-api.greenhouse.io/v1/boards/{company}/jobs/{job_id}` — parse slug + id from URL
   - Lever: `api.lever.co/v0/postings/{company}/{job_id}`

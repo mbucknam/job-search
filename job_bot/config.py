@@ -43,6 +43,7 @@ TITLE_KEYWORDS = [
     "sre", "site reliability",
     "infrastructure engineer", "infra engineer",
     "cloud engineer", "cloud ops",
+    "cloud infrastructure", "cloud platform",
     "reliability engineer",
     "ops engineer", "operations engineer",
     "staff engineer",
@@ -51,6 +52,16 @@ TITLE_KEYWORDS = [
     "kubernetes engineer",
     "terraform",
     "architect",
+    "mlops",
+    "gitops",
+]
+
+TITLE_EXCLUDE_KEYWORDS = [
+    "sales", "director", "marketing", "finance", "accounting",
+    "recruiter", "hr ", "human resources", "legal", "counsel",
+    "designer", "product manager", "program manager",
+    "data scientist", "analyst", "account executive",
+    "customer success", "support engineer",
 ]
 
 AUTO_DISQUALIFY = [
