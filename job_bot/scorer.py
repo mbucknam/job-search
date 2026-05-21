@@ -39,6 +39,19 @@ def _score_job(job: Job) -> dict:
 ## Candidate Profile
 {PROFILE}
 
+## Scale Calibration — penalize heavily (2-3 points) for hyper-scale infra roles
+The candidate owns infrastructure FOR a company's product (GKE clusters, Cloud Run, CI/CD, Terraform at 17-project scale).
+He is NOT an engineer who builds the clouds or data platforms that other companies run on.
+Score down 2-3 points if the role shows these signals:
+- "Fleet management" at cloud-provider or platform-vendor scale
+- "O(billions) of resources" or similar hyper-scale language
+- "Compute efficiency," "utilization targets," "gross margin impact" at infrastructure level
+- Distributed systems engineering across AWS + GCP + Azure simultaneously as the core product
+- Principal/Staff IC roles at Databricks, AWS, Google, Meta, Microsoft, or Apple infra teams where the role IS the cloud product
+- "Lowest-dependency systems," "bootstrap the platform," "control plane" at vendor scale
+Rule of thumb: if the company sells compute/data infrastructure TO other companies and this role is core to that product, score it 1-4.
+Do NOT apply this penalty to senior DevOps/SRE roles at SaaS companies that merely USE cloud infrastructure.
+
 ## Job: {job.title} at {job.company}
 Source: {job.source}
 URL: {job.url}
