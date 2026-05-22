@@ -2,6 +2,7 @@
 """Daily job bot — scrape ATS boards + RSS, score via Claude, send digest."""
 
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -15,6 +16,32 @@ from .tracker import track_matches
 # Seen-URL state file — persisted across CI runs via GitLab cache
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEEN_FILE = os.path.join(_REPO_ROOT, ".seen_urls.json")
+RUN_LOG = os.path.join(_REPO_ROOT, "run_log.jsonl")
+
+
+def _write_run_log(scored: list[dict], notified: list[dict], saved: list[dict]) -> None:
+    notified_urls = {j["url"] for j in notified}
+    saved_urls = {j["url"] for j in saved}
+    entry = {
+        "ts": datetime.datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "scored": [
+            {
+                "title": j["title"],
+                "company": j["company"],
+                "url": j["url"],
+                "score": j.get("score"),
+                "notified": j["url"] in notified_urls,
+                "saved": j["url"] in saved_urls,
+            }
+            for j in scored
+        ],
+    }
+    try:
+        with open(RUN_LOG, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+        print(f"[log] Run logged to {RUN_LOG}")
+    except Exception as e:
+        print(f"[log] Failed to write run log: {e}", file=sys.stderr)
 
 
 def _load_seen() -> set[str]:
@@ -81,6 +108,8 @@ def main() -> None:
             print("No delivery channel configured. Set NTFY_TOPIC or SLACK_WEBHOOK_URL as CI variables.")
     elif matches:
         print("All matches already in pipeline — no notification sent.")
+
+    _write_run_log(matches, newly_tracked, newly_tracked)
 
 
 if __name__ == "__main__":

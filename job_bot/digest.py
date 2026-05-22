@@ -80,7 +80,7 @@ def _send_ntfy_one(job: dict) -> bool:
     if flags and flags.lower() != "none":
         body_lines.append(f"Flags: {flags[:120]}")
     body = "\n".join(body_lines).strip().encode()
-    title = f"[{score}/10] {job['title']} @ {job['company']}"
+    title = f"[{score}/10] {job['company']} - {job['title']}"
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
         data=body,
