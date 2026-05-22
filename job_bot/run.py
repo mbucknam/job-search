@@ -63,23 +63,24 @@ def main() -> None:
 
     print_digest(matches)
 
-    if matches:
-        tracked = track_matches(matches)
-        print(f"{tracked} new job(s) added to pipeline")
+    newly_tracked = track_matches(matches) if matches else []
+    print(f"{len(newly_tracked)} new job(s) added to pipeline")
 
-    if matches:
-        if send_ntfy(matches):
+    if newly_tracked:
+        if send_ntfy(newly_tracked):
             print("ntfy notification sent.")
         elif os.environ.get("NTFY_TOPIC"):
             print("ntfy delivery failed.", file=sys.stderr)
 
-        if send_slack(matches):
+        if send_slack(newly_tracked):
             print("Slack digest sent.")
         elif os.environ.get("SLACK_WEBHOOK_URL"):
             print("Slack delivery failed.", file=sys.stderr)
 
         if not os.environ.get("NTFY_TOPIC") and not os.environ.get("SLACK_WEBHOOK_URL"):
             print("No delivery channel configured. Set NTFY_TOPIC or SLACK_WEBHOOK_URL as CI variables.")
+    elif matches:
+        print("All matches already in pipeline — no notification sent.")
 
 
 if __name__ == "__main__":

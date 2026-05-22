@@ -34,10 +34,10 @@ def _format_analysis(job: dict) -> str:
     return "\n".join(lines)
 
 
-def track_matches(jobs: list[dict]) -> int:
-    """Insert scored matches into job_applications. Returns count of newly tracked jobs."""
+def track_matches(jobs: list[dict]) -> list[dict]:
+    """Insert scored matches into job_applications. Returns only newly tracked jobs."""
     if not jobs:
-        return 0
+        return []
 
     if not DEFAULT_USER_ID:
         print("[tracker] WARNING: DEFAULT_USER_ID not set — jobs will have no user_id", file=sys.stderr)
@@ -47,9 +47,9 @@ def track_matches(jobs: list[dict]) -> int:
         print(f"[tracker] Connected to DB")
     except Exception as e:
         print(f"[tracker] DB connection failed: {e}", file=sys.stderr)
-        return 0
+        return []
 
-    tracked = 0
+    newly_tracked = []
     skipped = 0
     try:
         with conn.cursor() as cur:
@@ -82,15 +82,15 @@ def track_matches(jobs: list[dict]) -> int:
                     ),
                 )
                 job_id = cur.fetchone()[0]
-                tracked += 1
+                newly_tracked.append(job)
                 print(f"[tracker] Tracked id={job_id}: {job['title']} @ {job['company']} ({job.get('score', 0)}/10)")
 
         conn.commit()
-        print(f"[tracker] Done — {tracked} tracked, {skipped} skipped (already in pipeline)")
+        print(f"[tracker] Done — {len(newly_tracked)} tracked, {skipped} skipped (already in pipeline)")
     except Exception as e:
         print(f"[tracker] Insert failed: {e}", file=sys.stderr)
         conn.rollback()
     finally:
         conn.close()
 
-    return tracked
+    return newly_tracked
