@@ -1,4 +1,4 @@
-"""Job board scrapers — Greenhouse, Lever, Ashby, RemoteOK."""
+"""Job board scrapers — Greenhouse, Lever, Ashby, Workday, RemoteOK."""
 
 import json
 import re
@@ -99,6 +99,99 @@ def scrape_ashby(company_slug: str) -> list[Job]:
     return jobs
 
 
+def scrape_workday(
+    tenant: str,
+    subdomain: str,
+    instance: str,
+    category_id: str,
+    company_name: str,
+) -> list[Job]:
+    """Scrape a Workday job board filtered by category ID.
+
+    Paginates the listing (cheap, titles only), title-filters in memory,
+    then fetches full descriptions only for matching jobs.
+
+    To find category_id: POST /wday/cxs/{tenant}/{instance}/jobs with
+    {"limit":1,"offset":0,"appliedFacets":{}} and read facets[].values[].id.
+    """
+    from .config import TITLE_EXCLUDE_KEYWORDS, TITLE_KEYWORDS
+
+    base_url = f"https://{tenant}.{subdomain}.myworkdayjobs.com"
+    api_base = f"{base_url}/wday/cxs/{tenant}/{instance}"
+
+    def _matches(title: str) -> bool:
+        t = title.lower()
+        if any(kw in t for kw in TITLE_EXCLUDE_KEYWORDS):
+            return False
+        return any(kw in t for kw in TITLE_KEYWORDS)
+
+    # 1. Paginate listing to collect titles + paths (no description yet)
+    limit = 20
+    offset = 0
+    all_postings: list[dict] = []
+    while True:
+        payload = json.dumps({
+            "limit": limit,
+            "offset": offset,
+            "appliedFacets": {"jobFamilyGroup": [category_id]},
+        }).encode()
+        req = urllib.request.Request(
+            f"{api_base}/jobs",
+            data=payload,
+            headers={"Content-Type": "application/json", "User-Agent": "job-bot/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.load(resp)
+        except Exception as e:
+            print(f"[workday:{company_name}] listing error at offset {offset}: {e}", file=sys.stderr)
+            break
+        postings = data.get("jobPostings", [])
+        if not postings:
+            break
+        all_postings.extend(postings)
+        if offset + limit >= (data.get("total") or 0):
+            break
+        offset += limit
+
+    print(f"[workday:{company_name}] {len(all_postings)} jobs in category", file=sys.stderr)
+
+    # 2. Title-filter before fetching descriptions
+    matched = [p for p in all_postings if _matches(p.get("title", ""))]
+    print(f"[workday:{company_name}] {len(matched)} pass title filter", file=sys.stderr)
+
+    # 3. Fetch description for each matched job
+    jobs = []
+    for posting in matched:
+        path = posting.get("externalPath", "")
+        title = posting.get("title", "").strip()
+        location = posting.get("locationsText", "").strip()
+        url = f"{base_url}/{instance}{path}"
+        desc = ""
+        try:
+            req = urllib.request.Request(
+                f"{api_base}{path}",
+                headers={"User-Agent": "job-bot/1.0"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                detail = json.load(resp)
+            desc_html = detail.get("jobPostingInfo", {}).get("jobDescription", "")
+            desc = re.sub(r"<[^>]+>", " ", desc_html)
+            desc = re.sub(r"\s+", " ", desc).strip()
+        except Exception as e:
+            print(f"[workday:{company_name}] detail fetch failed for {title}: {e}", file=sys.stderr)
+        jobs.append(Job(
+            title=title,
+            company=company_name,
+            url=url,
+            description=desc[:3000],
+            source="workday",
+            location=location,
+        ))
+
+    return jobs
+
+
 def scrape_remotive() -> list[Job]:
     data = _fetch_json(
         "https://remotive.com/api/remote-jobs?category=devops-sysadmin&limit=100",
@@ -158,6 +251,7 @@ def scrape_all(
     greenhouse_slugs: list[str],
     lever_slugs: list[str],
     ashby_slugs: list[str],
+    workday_companies: list[dict] | None = None,
 ) -> list[Job]:
     jobs: list[Job] = []
     for slug in greenhouse_slugs:
@@ -166,6 +260,8 @@ def scrape_all(
         jobs.extend(scrape_lever(slug))
     for slug in ashby_slugs:
         jobs.extend(scrape_ashby(slug))
+    for co in (workday_companies or []):
+        jobs.extend(scrape_workday(**co))
     jobs.extend(scrape_remotive())
     jobs.extend(scrape_remoteok())
     return jobs

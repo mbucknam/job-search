@@ -78,6 +78,19 @@ PREFER_KEYWORDS = [
     "soc 2", "remote-first", "fully remote",
 ]
 
+# Workday: each entry needs tenant, subdomain (wd1/wd5/etc.), instance, category_id, name.
+# category_id: from POST /wday/cxs/{tenant}/{instance}/jobs {"limit":1,"appliedFacets":{}}
+# → look in facets[jobFamilyGroup].values[].id for the relevant category.
+WORKDAY_COMPANIES = [
+    {
+        "tenant": "cvshealth",
+        "subdomain": "wd1",
+        "instance": "CVS_Health_Careers",
+        "category_id": "e65dbadf6a50100168ed86fe4cf50001",  # Technology (179 jobs)
+        "company_name": "CVS Health",
+    },
+]
+
 SCORE_THRESHOLD = 7  # minimum score (1-10) to include in digest
 SCORE_LIMIT = 100    # max jobs scored per run — prevents cold-cache spikes after company list expansions
 

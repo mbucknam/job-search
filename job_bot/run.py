@@ -7,7 +7,7 @@ import json
 import os
 import sys
 
-from .config import ASHBY_COMPANIES, GREENHOUSE_COMPANIES, LEVER_COMPANIES, SCORE_LIMIT
+from .config import ASHBY_COMPANIES, GREENHOUSE_COMPANIES, LEVER_COMPANIES, SCORE_LIMIT, WORKDAY_COMPANIES
 from .digest import print_digest, send_ntfy, send_slack
 from .scraper import scrape_all
 from .scorer import score_jobs
@@ -66,10 +66,11 @@ def main() -> None:
     print(
         f"Scraping {len(GREENHOUSE_COMPANIES)} Greenhouse + "
         f"{len(LEVER_COMPANIES)} Lever + "
-        f"{len(ASHBY_COMPANIES)} Ashby companies + Remotive + RemoteOK..."
+        f"{len(ASHBY_COMPANIES)} Ashby + "
+        f"{len(WORKDAY_COMPANIES)} Workday companies + Remotive + RemoteOK..."
     )
 
-    all_jobs = scrape_all(GREENHOUSE_COMPANIES, LEVER_COMPANIES, ASHBY_COMPANIES)
+    all_jobs = scrape_all(GREENHOUSE_COMPANIES, LEVER_COMPANIES, ASHBY_COMPANIES, WORKDAY_COMPANIES)
     print(f"Found {len(all_jobs)} total jobs across all sources")
 
     seen = _load_seen()
