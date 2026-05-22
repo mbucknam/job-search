@@ -72,18 +72,35 @@ def send_slack(jobs: list[dict]) -> bool:
     return False
 
 
+_NTFY_BODY_LIMIT = 4096
+_NTFY_TITLE_LIMIT = 255
+
+
 def _send_ntfy_one(job: dict) -> bool:
     score = job.get("score", 0)
     summary = job.get("summary", "")
+    skills = ", ".join(job.get("skills", [])) or ""
     flags = job.get("red_flags", "") or ""
+    salary = job.get("salary_range", "") or ""
+
     body_lines = [summary]
+    if salary:
+        body_lines.append(f"Salary: {salary}")
+    if skills:
+        body_lines.append(f"Skills: {skills}")
     if flags and flags.lower() != "none":
-        body_lines.append(f"Flags: {flags[:120]}")
-    body = "\n".join(body_lines).strip().encode()
-    title = f"[{score}/10] {job['company']} - {job['title']}"
+        body_lines.append(f"Flags: {flags}")
+
+    body_text = "\n".join(body_lines).strip()
+    body_bytes = body_text.encode()
+    if len(body_bytes) > _NTFY_BODY_LIMIT:
+        body_bytes = body_text.encode()[:_NTFY_BODY_LIMIT - 1] + b"…".encode()
+
+    raw_title = f"[{score}/10] {job['company']} - {job['title']}"
+    title = raw_title[:_NTFY_TITLE_LIMIT]
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
-        data=body,
+        data=body_bytes,
         headers={
             "Title": title,
             "Priority": "default",
