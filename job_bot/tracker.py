@@ -82,7 +82,7 @@ def track_matches(jobs: list[dict]) -> list[dict]:
                     ),
                 )
                 job_id = cur.fetchone()[0]
-                newly_tracked.append(job)
+                newly_tracked.append({**job, "db_id": job_id})
                 print(f"[tracker] Tracked id={job_id}: {job['title']} @ {job['company']} ({job.get('score', 0)}/10)")
 
         conn.commit()

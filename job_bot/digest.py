@@ -96,7 +96,9 @@ def _send_ntfy_one(job: dict) -> bool:
     if len(body_bytes) > _NTFY_BODY_LIMIT:
         body_bytes = body_text.encode()[:_NTFY_BODY_LIMIT - 1] + b"…".encode()
 
-    raw_title = f"[{score}/10] {job['company']} - {job['title']}"
+    db_id = job.get("db_id")
+    id_prefix = f"#{db_id} " if db_id else ""
+    raw_title = f"{id_prefix}[{score}/10] {job['company']} - {job['title']}"
     title = raw_title[:_NTFY_TITLE_LIMIT]
     req = urllib.request.Request(
         f"https://ntfy.sh/{NTFY_TOPIC}",
