@@ -78,12 +78,11 @@ _NTFY_TITLE_LIMIT = 255
 
 def _send_ntfy_one(job: dict) -> bool:
     score = job.get("score", 0)
-    summary = job.get("summary", "")
     skills = ", ".join(job.get("skills", [])) or ""
     flags = job.get("red_flags", "") or ""
     salary = job.get("salary_range", "") or ""
 
-    body_lines = [summary]
+    body_lines = []
     if salary:
         body_lines.append(f"Salary: {salary}")
     if skills:
