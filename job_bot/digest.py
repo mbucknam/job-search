@@ -93,7 +93,7 @@ def _send_ntfy_one(job: dict) -> bool:
     body_text = "\n".join(body_lines).strip()
     body_bytes = body_text.encode()
     if len(body_bytes) > _NTFY_BODY_LIMIT:
-        body_bytes = body_text.encode()[:_NTFY_BODY_LIMIT - 1] + b"…".encode()
+        body_bytes = body_bytes[:_NTFY_BODY_LIMIT - 3] + b"..."
 
     db_id = job.get("db_id")
     id_prefix = f"#{db_id} " if db_id else ""
