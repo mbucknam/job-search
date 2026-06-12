@@ -43,7 +43,7 @@ def scrape_greenhouse(company_slug: str) -> list[Job]:
         location = j.get("location", {}).get("name", "").strip()
         jobs.append(Job(
             title=title,
-            company=j.get("departments", [{}])[0].get("name", company_slug) if j.get("departments") else company_slug,
+            company=company_slug,
             url=url,
             description=desc[:3000],
             source="greenhouse",
