@@ -6,3 +6,5 @@ __pycache__/
 *.pyo
 personal/
 .seen_urls.json
+run_log.jsonl
+job_bot/profile.txt

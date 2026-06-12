@@ -1,0 +1,22 @@
+Senior DevOps / Platform / SRE Engineer, X+ years experience.
+
+Core stack:
+- GCP / AWS / Azure: list your primary cloud services
+- Terraform / OpenTofu: describe your IaC footprint
+- Kubernetes
+- CI/CD: list your pipeline tools
+- Languages: Python, Bash, etc.
+- Monitoring: list your observability tools
+- Databases: PostgreSQL, Redis, etc.
+- Compliance: SOC 2, etc.
+
+Scale / accomplishments:
+- N cloud projects under management
+- Key metrics and wins
+
+Targeting: Senior / Staff / Lead — DevOps, Platform Engineering, SRE, Infrastructure
+Prefers: Remote-first; describe any stack or environment preferences
+Must have: list hard requirements (remote, etc.)
+Hard pass: list disqualifying criteria
+Comp floor: $XXXk base — flag any role where posted salary is below this or salary is not disclosed
+Location bonus: your preferred location (optional)

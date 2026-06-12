@@ -6,36 +6,16 @@ Company slugs are verified against live ATS APIs. To add a company:
 - Ashby: requires auth, not supported (API returns 401 for all public slugs)
 """
 
-PROFILE = """
-Senior DevOps / Platform / SRE Engineer, 10+ years experience.
+import os as _os
 
-Core stack:
-- GCP: Compute Engine, Cloud Run (103+ services), GKE, Cloud SQL (20+ instances),
-  Cloud Armor, Cloud Build, Cloud Monitoring, Recommender
-- Terraform / OpenTofu: 268 files, 15 projects, 5 module types, 95 directories
-- Kubernetes / GKE
-- CI/CD: GitLab CI, GitHub Actions, Cloud Build
-- Languages: Python, Bash
-- Config management: Puppet Enterprise (USAA), Ansible (Honda R&D)
-- Monitoring: Nagios, log-based alerting, budget alerts
-- PostgreSQL, Redis
-- SOC 2 Type II: 8-month certification, controls CC6.1 / CC6.3 / CC6.6
-
-Scale / accomplishments:
-- 21 GCP projects, ~$40k/month cloud spend under management
-- 864,000 emails/week delivery infrastructure
-- $470/month waste identified via Recommender
-- $1,012–$2,847/month CUD opportunities surfaced
-- SMTP takeover remediation
-
-Targeting: Senior / Staff / Lead — DevOps, Platform Engineering, SRE, Infrastructure
-Prefers: Remote-first; AWS/Azure/multi-cloud environments are a mild positive (career diversification opportunity)
-GCP note: GCP is the candidate's primary strength and differentiator — score it as a skill asset, NOT as a company preference. A non-GCP shop is neutral or positive, never a flag.
-Must have: fully remote — hybrid, in-office, or "remote with occasional travel" are disqualifying
-Hard pass: defense, government, military contractors
-Comp floor: see profile.txt
-Location bonus: South Carolina (but not required)
-"""
+_PROFILE_FILE = _os.path.join(_os.path.dirname(__file__), "profile.txt")
+try:
+    with open(_PROFILE_FILE) as _f:
+        PROFILE = _f.read()
+except FileNotFoundError:
+    raise RuntimeError(
+        f"Missing {_PROFILE_FILE} — copy profile.example.txt to profile.txt and fill it in."
+    )
 
 TITLE_KEYWORDS = [
     "devops", "dev ops", "devsecops",

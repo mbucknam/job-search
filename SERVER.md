@@ -87,7 +87,7 @@ job-search reuses the existing retavyn tunnel — add one ingress rule and one D
 `tunnel route dns` requires a Cloudflare API cert. Check if it exists:
 
 ```bash
-ls /home/<user>/.cloudflared/
+ls ~/.cloudflared/
 ```
 
 If `cert.pem` is not listed, log in to generate it (prints a browser URL — visit it and authorize):
@@ -116,7 +116,7 @@ The file should look like this after editing:
 
 ```yaml
 tunnel: retavyn
-credentials-file: /home/<user>/.cloudflared/<tunnel-uuid>.json
+credentials-file: ~/.cloudflared/<tunnel-uuid>.json
 
 ingress:
   - hostname: mcp.retavyn.com
