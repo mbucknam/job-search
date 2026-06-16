@@ -1,5 +1,5 @@
 <h1 align="center">job-search</h1>
-<p align="center"><strong>Job application tracker and cover letter drafter for Claude.</strong></p>
+<p align="center"><strong>MCP Server Job application tracker and cover letter drafter for Claude.</strong></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12+-4f8ef7?style=flat-square" alt="Python 3.12+" />
